@@ -1,0 +1,461 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RsDiff.App.ViewModels"
+        xmlns:app="using:RsDiff.App"
+        xmlns:c="using:RsDiff.App.Controls"
+        xmlns:core="using:RsDiff.Core.Profile"
+        x:Class="RsDiff.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="RS14Ranker"
+        Icon="/Assets/icon.ico"
+        Width="1440" Height="860" MinWidth="1000" MinHeight="600"
+        DragDrop.AllowDrop="True">
+
+  <DockPanel Margin="12">
+
+    <!-- Toolbar (R48): the library button, search, the path filters, Filters (opens the panel below), Columns, Settings.
+         A WrapPanel: on a narrow window the buttons go to a second row instead of overlapping. -->
+    <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,2">
+      <Button Classes="accent" Content="{Binding LibraryButtonText}" Click="OnAddLibrary" Margin="0,0,12,6"
+              ToolTip.Tip="{Binding LibraryButtonTip}" />
+      <TextBox x:Name="SearchBox" Text="{Binding Search}" PlaceholderText="Search…" Width="260" Margin="0,0,12,6"
+               ToolTip.Tip="Searches artist, title, album, path, author, tags, your text columns, and file name. Multiple words must all match. Press Esc or click × to clear.">
+        <TextBox.InnerRightContent>
+          <Button x:Name="SearchClear" Classes="clearX" Click="OnClearSearch" Focusable="False" Margin="0,0,4,0"
+                  IsVisible="{Binding Search, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ToolTip.Tip="Clear search (Esc)">
+            <Path Classes="crossIcon" />
+          </Button>
+        </TextBox.InnerRightContent>
+      </TextBox>
+      <ToggleButton Classes="filter lead" Margin="0,0,6,6" IsChecked="{Binding ShowLead}" Tag="Lead"
+                      ToolTip.Tip="Lead paths. Right-click to show only these.">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Border Classes="pathicon"><Image Source="/Assets/paths/lead.png" Width="18" Height="18" /></Border>
+            <TextBlock Text="Lead" VerticalAlignment="Center" />
+          </StackPanel>
+        </ToggleButton>
+        <ToggleButton Classes="filter rhythm" Margin="0,0,6,6" IsChecked="{Binding ShowRhythm}" Tag="Rhythm"
+                      ToolTip.Tip="Rhythm paths. Right-click to show only these.">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Border Classes="pathicon"><Image Source="/Assets/paths/rhythm.png" Width="18" Height="18" /></Border>
+            <TextBlock Text="Rhythm" VerticalAlignment="Center" />
+          </StackPanel>
+        </ToggleButton>
+        <ToggleButton Classes="filter bass" Margin="0,0,12,6" IsChecked="{Binding ShowBass}" Tag="Bass"
+                      ToolTip.Tip="Bass paths. Right-click to show only these.">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Border Classes="pathicon"><Image Source="/Assets/paths/bass.png" Width="18" Height="18" /></Border>
+            <TextBlock Text="Bass" VerticalAlignment="Center" />
+          </StackPanel>
+        </ToggleButton>
+      <ToggleButton x:Name="FiltersButton" IsChecked="{Binding FiltersOpen}" Padding="10,5" Margin="0,0,6,6"
+                    ToolTip.Tip="Show or hide extra filters (type, source, files, duplicates, 100% bug, tags, difficulty, mastery, FC EXP). The number shows how many filters are active. Click × or right-click to reset all.">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{Binding FiltersButtonText}" VerticalAlignment="Center" />
+          <Button x:Name="FiltersClear" Classes="clearX" Click="OnResetFilters" Focusable="False" Margin="6,-2,-6,-2"
+                  IsVisible="{Binding HasActiveFilters}" ToolTip.Tip="Reset all filters (keeps search)">
+            <Path Classes="crossIcon" />
+          </Button>
+        </StackPanel>
+      </ToggleButton>
+      <Button x:Name="ViewsButton" Content="Views ▾" Click="OnViews" Padding="10,5" Margin="0,0,6,6"
+              ToolTip.Tip="Save the current search, filters, and sort order under a name (like Excel sheet views), or switch to a saved view." />
+      <Button Content="Columns…" Click="OnColumns" Padding="10,5" Margin="0,0,6,6"
+              ToolTip.Tip="Choose which columns to show (or right-click a column header to hide it)" />
+      <Button Content="Settings…" Click="OnSettings" Padding="10,5" Margin="0,0,6,6"
+              ToolTip.Tip="Profile, library folders, Excel or CSV export, and backups" />
+    </WrapPanel>
+
+    <!-- More filters (R47/R48): opened by the Filters button, between the toolbar and the levels. A row shows when its
+         button in every group is on; right-click a button = only that one. Groups and sliders wrap as whole units. -->
+    <Border DockPanel.Dock="Top" Classes="panel" Padding="12,10,12,4" Margin="0,0,0,10" IsVisible="{Binding FiltersOpen}">
+      <StackPanel>
+      <WrapPanel Orientation="Horizontal" x:Name="FilterBar">
+        <StackPanel Orientation="Horizontal" Margin="0,0,44,0">
+          <TextBlock Text="Type" Classes="muted filterlabel" Margin="0,0,8,6" />
+          <ToggleButton Classes="filter neutral" Content="Main" IsChecked="{Binding ShowMain}" Tag="Main"
+                        ToolTip.Tip="Main arrangements. Right-click to show only these." />
+          <ToggleButton Classes="filter neutral" Content="Alt. / Bonus" IsChecked="{Binding ShowAltBonus}" Tag="AltBonus"
+                        ToolTip.Tip="Alternate and bonus arrangements. Right-click to show only these." />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,0,44,0">
+          <TextBlock Text="Source" Classes="muted filterlabel" Margin="0,0,8,6" />
+          <ToggleButton Classes="filter neutral" Content="Disc" IsChecked="{Binding ShowDisc}" Tag="Disc"
+                        ToolTip.Tip="Base game songs (songs.psarc). Right-click to show only these." />
+          <ToggleButton Classes="filter neutral" Content="RS1" IsChecked="{Binding ShowRs1}" Tag="Rs1"
+                        ToolTip.Tip="Songs imported from Rocksmith 1 (rs1compatibility packs). Right-click to show only these." />
+          <ToggleButton Classes="filter neutral" Content="DLC" IsChecked="{Binding ShowDlc}" Tag="Dlc"
+                        ToolTip.Tip="Official downloadable songs. Right-click to show only these." />
+          <ToggleButton Classes="filter neutral" Content="CDLC" IsChecked="{Binding ShowCdlc}" Tag="Cdlc"
+                        ToolTip.Tip="Custom songs made by the community. Right-click to show only these." />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,0,44,0">
+          <TextBlock Text="Files" Classes="muted filterlabel" Margin="0,0,8,6" />
+          <ToggleButton Classes="filter neutral" Content="Present" IsChecked="{Binding ShowPresent}" Tag="Present"
+                        ToolTip.Tip="Song files currently present and enabled. Right-click to show only these." />
+          <ToggleButton Classes="filter neutral" Content="Disabled" IsChecked="{Binding ShowDisabled}" Tag="Disabled"
+                        ToolTip.Tip="Song files renamed to .disabled so the game skips them. Right-click to show only these." />
+          <ToggleButton Classes="filter neutral" Content="Deleted" IsChecked="{Binding ShowDeleted}" Tag="Deleted"
+                        ToolTip.Tip="Charts whose files were deleted, kept so you don't lose their EXP. Right-click to show only these." />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="Only" Classes="muted filterlabel" Margin="0,0,8,6" />
+          <ToggleButton Classes="filter neutral" Content="Duplicates" IsChecked="{Binding OnlyDuplicates}"
+                        ToolTip.Tip="Show only songs you have more than once (same artist, title, and path in multiple files, e.g. different charters or older versions). Sort by Title to see them side by side." />
+          <ToggleButton Classes="filter neutral" Content="100% bug" IsChecked="{Binding OnlyBroken}"
+                        ToolTip.Tip="Show only charts with the 100% bug (old broken CDLC where the game shows 100% without a full streak, earning no EXP). Enter your real mastery (✎ in the detail panel, or paste into Mastery) to clear it from this list." />
+          <ToggleButton x:Name="TagFilterButton" Classes="filter neutral" Content="{Binding TagFilterText}" IsChecked="{Binding HasTagFilter, Mode=OneWay}"
+                        Click="OnTagFilter" ToolTip.Tip="Filter by your tags (shows charts matching any ticked tag). Ticked tags move to the front of the Tags column so sorting by Tags groups them." />
+        </StackPanel>
+      </WrapPanel>
+      <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,26,6">
+          <TextBlock Text="Difficulty" Classes="muted" VerticalAlignment="Center" />
+          <c:RangeSlider Width="200" Minimum="0" Maximum="15" Step="0.1" VerticalAlignment="Center" Tag="Difficulty" ToolTip.Tip="Right-click to reset"
+                         LowerValue="{Binding MinDifficulty}" UpperValue="{Binding MaxDifficulty}" />
+          <TextBlock Text="{Binding DifficultyRangeText}" MinWidth="78" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,26,6">
+          <TextBlock Text="Mastery" Classes="muted" VerticalAlignment="Center" />
+          <c:RangeSlider Width="200" Minimum="0" Maximum="100" Step="1" EdgeStep="0.01" VerticalAlignment="Center" RangeBrush="{StaticResource RhythmBrush}" Tag="Mastery" ToolTip.Tip="First step from the left is 0.01% (hides unplayed charts); first step from the right is 99.99% (hides full combos). Right-click to reset."
+                         LowerValue="{Binding MinMastery}" UpperValue="{Binding MaxMastery}" />
+          <TextBlock Text="{Binding MasteryRangeText}" MinWidth="104" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
+          <TextBlock Text="FC EXP" Classes="muted" VerticalAlignment="Center" ToolTip.Tip="EXP earned for a full combo" />
+          <c:RangeSlider Width="200" Minimum="0" Maximum="5000" Step="50" VerticalAlignment="Center" RangeBrush="{StaticResource GuitarBrush}" Tag="Exp" ToolTip.Tip="Right-click to reset"
+                         LowerValue="{Binding MinExp}" UpperValue="{Binding MaxExp}" />
+          <TextBlock Text="{Binding ExpRangeText}" MinWidth="96" VerticalAlignment="Center" />
+        </StackPanel>
+      </WrapPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Player: Rocksmith level (everything) | Guitar over Lead and Rhythm | Bass -->
+    <Border DockPanel.Dock="Top" Classes="panel" Padding="14,10" Margin="0,0,0,10">
+      <Grid ColumnDefinitions="0.8*,28,3*,Auto">
+        <Button Grid.Column="3" x:Name="ProgressButton" Content="Progress…" Click="OnProgressWindow"
+                IsVisible="{Binding HasProfile}" VerticalAlignment="Top" Margin="20,0,0,0" Padding="10,5"
+                ToolTip.Tip="View your stats by path (played charts, full combos, 100% bug, hardest full combos, time) and daily history (EXP, new full combos, level-ups)." />
+        <StackPanel VerticalAlignment="Center" DataContext="{Binding Overall}" x:DataType="vm:TrackLevel">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="ROCKSMITH LEVEL" Classes="muted" FontSize="11" VerticalAlignment="Bottom" Margin="0,0,0,7" />
+            <TextBlock Text="{Binding LevelText}" FontSize="32" FontWeight="Bold" />
+          </StackPanel>
+          <ProgressBar Classes="skill overall" MinWidth="0" Minimum="0" Maximum="100" Value="{Binding Progress}" />
+          <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid Grid.Column="2" ColumnDefinitions="*,20,*,20,*" RowDefinitions="Auto,Auto" VerticalAlignment="Center">
+          <StackPanel Grid.ColumnSpan="3" DataContext="{Binding Guitar}" x:DataType="vm:TrackLevel">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="GUITAR" Classes="guitar" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding LevelText}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0" />
+            </StackPanel>
+            <ProgressBar Classes="skill guitar" MinWidth="0" Minimum="0" Maximum="100" Value="{Binding Progress}" Margin="0,3,0,0" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,8,0,0" DataContext="{Binding Lead}" x:DataType="vm:TrackLevel">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Image Source="{Binding Icon}" Width="22" Height="22" />
+              <TextBlock Text="LEAD" Classes="lead" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding LevelText}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+            </StackPanel>
+            <ProgressBar Classes="skill lead" MinWidth="0" Minimum="0" Maximum="100" Value="{Binding Progress}" Margin="0,3,0,0" />
+            <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,8,0,0" DataContext="{Binding Rhythm}" x:DataType="vm:TrackLevel">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Image Source="{Binding Icon}" Width="22" Height="22" />
+              <TextBlock Text="RHYTHM" Classes="rhythm" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding LevelText}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+            </StackPanel>
+            <ProgressBar Classes="skill rhythm" MinWidth="0" Minimum="0" Maximum="100" Value="{Binding Progress}" Margin="0,3,0,0" />
+            <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="4" Margin="0,8,0,0" DataContext="{Binding Bass}" x:DataType="vm:TrackLevel">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Image Source="{Binding Icon}" Width="22" Height="22" />
+              <TextBlock Text="BASS" Classes="bass" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding LevelText}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+            </StackPanel>
+            <ProgressBar Classes="skill bass" MinWidth="0" Minimum="0" Maximum="100" Value="{Binding Progress}" Margin="0,3,0,0" />
+            <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <!-- Status bar: status and problems on the left, the totals of the shown rows on the right (docked, so the
+         status text is cut with … instead of running into them). -->
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+      <!-- Totals of the shown rows, like Excel's status bar (R46). -->
+      <TextBlock x:Name="TotalsText" DockPanel.Dock="Right" Text="{Binding ShownText}" VerticalAlignment="Top" Background="Transparent" Margin="16,0,0,0"
+                 ToolTip.Tip="Matching rows and their totals: full combos, earned EXP, and EXP left to gain. Like levels, each chart counts once (using your highest-EXP version)." />
+      <ProgressBar DockPanel.Dock="Right" Width="200" Value="{Binding Progress}" IsVisible="{Binding IsBusy}" IsIndeterminate="{Binding IsExporting}" VerticalAlignment="Top" Margin="16,4,0,0" />
+      <StackPanel>
+        <TextBlock Text="{Binding Status}" Classes="muted" Classes.error="{Binding StatusIsError}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
+        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasErrors}" Margin="0,4,0,0">
+          <ScrollViewer MaxHeight="90">
+            <SelectableTextBlock Text="{Binding Errors}" Foreground="#E0525C" TextWrapping="Wrap" FontSize="12" />
+          </ScrollViewer>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="8,0,0,0">
+            <Button Content="Copy problems" Click="OnCopyProblems" />
+            <Button Content="Clear" Click="OnClearProblems" ToolTip.Tip="Clears this list. Files that still can't be read will reappear on the next Refresh." />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </DockPanel>
+
+    <!-- Q9 (R66): the detail panel's width can be dragged (the gap between table and panel); it is remembered. -->
+    <Grid x:Name="MainGrid" ColumnDefinitions="*,12,400">
+      <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" ToolTip.Tip="Drag to resize the detail panel" />
+
+      <!-- Results table -->
+      <Border Classes="panel" Padding="2">
+        <Panel>
+          <DataGrid x:Name="ResultsGrid" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"
+                    IsReadOnly="False" CanUserSortColumns="True" CanUserResizeColumns="True" CanUserReorderColumns="True"
+                    SelectionMode="Extended" x:CompileBindings="False">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Artist" Binding="{Binding Artist, Mode=OneWay}" Width="Auto" MaxWidth="220" />
+              <DataGridTextColumn Header="Title" Binding="{Binding Title, Mode=OneWay}" Width="Auto" MaxWidth="260" />
+              <DataGridTextColumn Header="Album" Binding="{Binding Album, Mode=OneWay}" Width="Auto" MaxWidth="220" />
+              <DataGridTextColumn Header="Year" Binding="{Binding Year, Mode=OneWay}" Width="Auto" />
+              <DataGridTemplateColumn Header="Path" SortMemberPath="Path" Width="Auto">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,0">
+                      <Image Source="{Binding PathIcon}" Width="18" Height="18" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding Path}" VerticalAlignment="Center" Margin="0" />
+                    </StackPanel>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="Tags" Binding="{Binding Tags, Mode=OneWay}" Width="Auto" MaxWidth="200" />
+              <DataGridTextColumn Header="Source" Binding="{Binding Type, Mode=OneWay}" Width="Auto" />
+              <DataGridTextColumn Header="Tuning" Binding="{Binding Tuning, Mode=OneWay}" Width="Auto" MaxWidth="200" />
+              <DataGridTextColumn Header="Notes" Binding="{Binding Notes, Mode=OneWay}" Width="Auto" />
+              <DataGridTextColumn Header="Length" Binding="{Binding Length, Mode=OneWay}" SortMemberPath="LengthSeconds" Width="Auto" />
+              <DataGridTextColumn Header="Difficulty" Binding="{Binding Difficulty, StringFormat='{}{0:0.00}', Mode=OneWay}" Width="Auto" FontWeight="SemiBold" />
+              <DataGridTextColumn Header="FC EXP" Binding="{Binding FcExp, StringFormat='{}{0:#,##0}', Mode=OneWay}" Width="Auto" />
+              <!-- Mastery: green = full combo, red with a warning = 100% bug (no EXP). Replaces the FC column (R36). -->
+              <DataGridTemplateColumn Header="Mastery" SortMemberPath="MasterySort" Width="Auto">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Background="Transparent" ToolTip.Tip="{Binding FcTip}">
+                      <Path Data="{x:Static app:Glyphs.Warning}" Fill="#F05050" Width="12" Height="12" Stretch="Uniform"
+                            VerticalAlignment="Center" IsVisible="{Binding IsBroken}" />
+                      <TextBlock Text="{Binding MasteryCell}" Foreground="{Binding MasteryCellBrush}" VerticalAlignment="Center" Margin="0" />
+                      <Path Data="{x:Static app:Glyphs.Pencil}" Fill="#8FA3C4" Width="10" Height="10" Stretch="Uniform"
+                            VerticalAlignment="Center" IsVisible="{Binding IsEdited}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <!-- EXP: greyed when another file/version of the same chart earned more (only the best counts). -->
+              <DataGridTemplateColumn Header="EXP" SortMemberPath="Exp" Width="Auto">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Exp, StringFormat='{}{0:#,##0}'}" Foreground="{Binding ExpBrush}" ToolTip.Tip="{Binding ExpTip}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="To gain" Binding="{Binding ExpLeft, StringFormat='{}{0:#,##0}', Mode=OneWay}" Width="Auto" />
+              <DataGridTemplateColumn Header="♥" SortMemberPath="FavoriteText" Width="Auto">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Path Data="{Binding HeartIcon}" Fill="{Binding HeartBrush}" Width="13" Height="13" Stretch="Uniform"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="{Binding HeartTip}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="Last played" Binding="{Binding LastPlayed, StringFormat='{}{0:yyyy-MM-dd}', Mode=OneWay}" Width="Auto" />
+              <DataGridTextColumn Header="Picking" Binding="{Binding Picking, StringFormat='{}{0:0.00}', Mode=OneWay}" Width="Auto" />
+              <DataGridTextColumn Header="Fretting" Binding="{Binding Fretting, StringFormat='{}{0:0.00}', Mode=OneWay}" Width="Auto" />
+              <DataGridTextColumn Header="Shifting" Binding="{Binding Shifting, StringFormat='{}{0:0.00}', Mode=OneWay}" Width="Auto" />
+              <DataGridTextColumn Header="Chords" Binding="{Binding Chords, StringFormat='{}{0:0.00}', Mode=OneWay}" Width="Auto" />
+              <DataGridTextColumn Header="Articulation" Binding="{Binding Technique, StringFormat='{}{0:0.00}', Mode=OneWay}" Width="Auto" />
+              <DataGridTextColumn Header="RS diff" Binding="{Binding RsDifficulty, StringFormat='{}{0:0.000}', Mode=OneWay}" Width="Auto" />
+              <DataGridTextColumn Header="Version" Binding="{Binding Version, Mode=OneWay}" Width="Auto" />
+              <DataGridTextColumn Header="Author" Binding="{Binding Author, Mode=OneWay}" Width="Auto" MaxWidth="180" />
+              <DataGridTextColumn Header="Status" Binding="{Binding StatusText, Mode=OneWay}" Width="Auto" />
+              <DataGridTextColumn Header="File" Binding="{Binding FileName, Mode=OneWay}" Width="Auto" MaxWidth="320" />
+            </DataGrid.Columns>
+          </DataGrid>
+
+          <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+            <TextBlock Text="Drop Rocksmith 2014 files here" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Text=".psarc (official DLC or CDLC), arrangement .xml, or whole folders such as your dlc folder"
+                       Classes="muted" HorizontalAlignment="Center" />
+            <TextBlock Text="or click Load my Rocksmith library to load everything, including disc songs"
+                       Classes="muted" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Panel>
+      </Border>
+
+      <!-- Detail panel -->
+      <Border Grid.Column="2" Classes="panel" Padding="16">
+        <Panel>
+          <TextBlock Text="Select a row to see its breakdown." Classes="muted" IsVisible="{Binding !HasSelection}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <ScrollViewer IsVisible="{Binding HasSelection}">
+            <StackPanel DataContext="{Binding Selected}" x:DataType="vm:RowViewModel" Margin="0,0,16,0">
+              <!-- Header in the style of Rocksmith's results screen: album art, path badge, title, artist -->
+              <Grid ColumnDefinitions="Auto,*">
+                <Border Width="96" Height="96" CornerRadius="4" ClipToBounds="True" Background="#0E1828" VerticalAlignment="Top"
+                        Margin="0,0,12,0" ToolTip.Tip="{Binding AlbumTip}">
+                  <Panel>
+                    <TextBlock Text="♫" FontSize="34" Foreground="#2E4566" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Image Source="{Binding AlbumArt}" Stretch="UniformToFill" />
+                  </Panel>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <!-- Path badge: click to say which path the chart counts as (Lead / Rhythm / Bass). -->
+                  <Button Classes="pathBadge" HorizontalAlignment="Left" Margin="0,0,0,4" ToolTip.Tip="{Binding PathTip}" Click="OnPathBadge">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Image Source="{Binding PathIcon}" Width="20" Height="20" />
+                      <TextBlock Text="{Binding Path}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                      <Path Data="{x:Static app:Glyphs.Pencil}" Fill="#8FA3C4" Width="9" Height="9" Stretch="Uniform" VerticalAlignment="Center"
+                            IsVisible="{Binding PathIsOverridden}" />
+                    </StackPanel>
+                  </Button>
+                  <TextBlock Text="{Binding Title}" FontSize="21" FontWeight="SemiBold" Foreground="#3FD0F0" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Artist}" FontSize="14" Foreground="#3FD0F0" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <Border Background="#0E1828" CornerRadius="3" Padding="10,5" Margin="0,8,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <StackPanel.Styles>
+                    <Style Selector="Rectangle.sep">
+                      <Setter Property="Width" Value="1" />
+                      <Setter Property="Fill" Value="#3A4E6E" />
+                      <Setter Property="Margin" Value="0,1" />
+                    </Style>
+                    <Style Selector="TextBlock">
+                      <Setter Property="FontSize" Value="12" />
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                      <Setter Property="VerticalAlignment" Value="Center" />
+                    </Style>
+                  </StackPanel.Styles>
+                  <StackPanel Orientation="Horizontal" Spacing="5" Background="Transparent" ToolTip.Tip="Times played (from your profile)">
+                    <!-- Beamed eighth notes, rising left to right like Rocksmith's -->
+                    <Path Fill="#E8EEF8" Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center"
+                          Data="F1 M0.4,12.6 A2.7,1.9 0 1 1 5.8,12.6 A2.7,1.9 0 1 1 0.4,12.6 Z M4.6,12.4 L4.6,4.6 L5.8,4.3 L5.8,12.4 Z M8.4,10 A2.7,1.9 0 1 1 13.8,10 A2.7,1.9 0 1 1 8.4,10 Z M12.6,9.8 L12.6,1.6 L13.8,1.3 L13.8,9.8 Z M4.6,4.6 L13.8,1.3 L13.8,3.5 L4.6,6.8 Z" />
+                    <TextBlock Text="{Binding PlayedText}" />
+                  </StackPanel>
+                  <Rectangle Classes="sep" />
+                  <TextBlock Text="{Binding Length}" />
+                  <Rectangle Classes="sep" IsVisible="{Binding YearText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <TextBlock Text="{Binding YearText}" IsVisible="{Binding YearText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <Rectangle Classes="sep" />
+                  <TextBlock Text="{Binding TuningUpper}" />
+                </StackPanel>
+              </Border>
+              <TextBlock Text="{Binding SubHeading}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
+
+              <!-- Results-screen blocks: mastery | difficulty | EXP -->
+              <Grid ColumnDefinitions="*,*,*" Margin="0,14,0,0">
+                <Grid.Styles>
+                  <Style Selector="StackPanel.stat">
+                    <Setter Property="HorizontalAlignment" Value="Center" />
+                    <Setter Property="Background" Value="Transparent" />
+                  </Style>
+                  <Style Selector="StackPanel.stat > TextBlock">
+                    <Setter Property="HorizontalAlignment" Value="Center" />
+                  </Style>
+                </Grid.Styles>
+                <StackPanel Classes="stat" ToolTip.Tip="{Binding MasteryTip}">
+                  <TextBlock Text="MASTERY" Classes="muted" FontSize="11" />
+                  <TextBlock Text="{Binding MasteryText}" FontSize="26" FontWeight="Bold" Foreground="{Binding MasteryBrush}" />
+                  <!-- Caption centred; the ✎ hangs to its right (an equal empty column on the left keeps it centred). -->
+                  <Grid ColumnDefinitions="14,Auto,14" HorizontalAlignment="Center">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+                      <Path Data="{x:Static app:Glyphs.Warning}" Fill="#F05050" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center"
+                            IsVisible="{Binding IsBroken}" />
+                      <TextBlock Text="{Binding MasteryCaption}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Click="OnEditMastery" Padding="0" Margin="3,0,0,0" MinWidth="0" MinHeight="0" BorderThickness="0"
+                            Background="Transparent" VerticalAlignment="Center" HorizontalAlignment="Left"
+                            ToolTip.Tip="Enter your own mastery (for charts with the 100% bug or scores the game didn't record)">
+                      <Path Data="{x:Static app:Glyphs.Pencil}" Fill="#8FA3C4" Width="10" Height="10" Stretch="Uniform" />
+                    </Button>
+                  </Grid>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Classes="stat">
+                  <TextBlock Text="DIFFICULTY" Classes="muted" FontSize="11" />
+                  <TextBlock Text="{Binding DifficultyText}" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+                  <TextBlock Text="{Binding RsCaption}" Classes="muted" FontSize="11" ToolTip.Tip="Rocksmith's own difficulty rating" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Classes="stat">
+                  <TextBlock Text="EXP" Classes="muted" FontSize="11" />
+                  <TextBlock Text="{Binding ExpText}" FontSize="26" FontWeight="Bold" Foreground="#3FD0F0" />
+                  <TextBlock Text="{Binding ExpCaption}" Classes="muted" FontSize="11" />
+                </StackPanel>
+              </Grid>
+              <TextBlock Text="TAGS" Classes="h2" />
+              <TextBox Text="{Binding Tags, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" PlaceholderText="Add tags, separated by commas"
+                       x:Name="TagsBox" />
+
+              <!-- The player's own columns (added in Columns…): ticks and text, same values as in the table. -->
+              <TextBlock Text="YOUR COLUMNS" Classes="h2" IsVisible="{Binding HasCustomFields}" />
+              <ItemsControl ItemsSource="{Binding CustomFields}" IsVisible="{Binding HasCustomFields}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:CustomField">
+                    <Grid ColumnDefinitions="120,*" Margin="0,2">
+                      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis" />
+                      <CheckBox Grid.Column="1" IsChecked="{Binding Checked, Mode=TwoWay}" IsVisible="{Binding IsCheck}" />
+                      <TextBox Grid.Column="1" Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" IsVisible="{Binding IsText}"
+                               Classes="customField" />
+                      <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding ListValue, Mode=TwoWay}" IsVisible="{Binding IsList}"
+                                HorizontalAlignment="Stretch" PlaceholderText="-" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <TextBlock Text="BREAKDOWN" Classes="h2" />
+              <ItemsControl ItemsSource="{Binding Skills}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SkillBar">
+                    <Grid ColumnDefinitions="88,*,52" Margin="0,3" Background="Transparent" ToolTip.Tip="{Binding Hint}">
+                      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontSize="13" />
+                      <ProgressBar Grid.Column="1" Classes="skill" MinWidth="0" Margin="4,0,0,0" Minimum="0" Maximum="{Binding Maximum}" Value="{Binding Value}"
+                                   VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding Value, StringFormat='{}{0:0.00}'}" HorizontalAlignment="Right"
+                                 VerticalAlignment="Center" FontSize="13" Margin="6,0,0,0" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <TextBlock Text="{Binding DetailsText}" Classes="muted" FontSize="12" Margin="0,12,0,0" TextWrapping="Wrap" />
+              <TextBlock Text="PHRASES (hover for details)" Classes="h2" />
+              <c:PhraseStrip Phrases="{Binding Phrases}" Height="46" />
+              <TextBlock Text="DIFFICULTY OVER TIME" Classes="h2" />
+              <c:DifficultyGraph Points="{Binding Graph}" Markers="{Binding SpotTimes}" Height="150" />
+
+              <TextBlock Text="HARDEST MOMENTS (for Riff Repeater)" Classes="h2" />
+              <ItemsControl ItemsSource="{Binding HardSpots}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SpotItem">
+                    <Grid ColumnDefinitions="48,*,80" Margin="0,2">
+                      <TextBlock Text="{Binding Time}" FontWeight="SemiBold" />
+                      <TextBlock Grid.Column="1" Text="{Binding Phrase}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding Skill}" HorizontalAlignment="Right" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <TextBlock Text="{Binding FullPath}" Classes="muted filePath" FontSize="11" TextWrapping="Wrap" Margin="0,16,0,0"
+                         Cursor="Hand" PointerReleased="OnFilePathClick" ToolTip.Tip="Click to show this file in Windows Explorer" />
+            </StackPanel>
+          </ScrollViewer>
+        </Panel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

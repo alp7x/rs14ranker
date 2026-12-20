@@ -1,0 +1,65 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AssemblyName>RS14Ranker</AssemblyName>
+    <RootNamespace>RsDiff.App</RootNamespace>
+    <Version>0.1.0</Version>
+    <Product>RS14Ranker</Product>
+    <Authors>Alparslan Şakçi</Authors>
+    <Copyright>Copyright (c) 2026 Alparslan Şakçi</Copyright>
+    <Description>Rates how hard Rocksmith 2014 charts are to play and turns your progress into EXP and levels.</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RsDiff.Core\RsDiff.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Smaller exe (R50, opt-in: add -p:Small=true to the publish command): ~27 MB instead of ~53 MB. "Partial" trimming
+       only trims libraries that declare themselves safe for it; the app's own code is kept whole, so its reflection
+       (table bindings, column fitting, the JSON files) still finds everything. JSON's reflection, which trimming
+       switches off by default, is switched back on (else library.json, userdata.json and settings.json couldn't be
+       read). ClosedXML (export) and the table control warn about trimming, so they are kept whole too. The remaining
+       warnings are about the app's own, untrimmed code, so they are silenced. -->
+  <PropertyGroup Condition="'$(Small)' == 'true'">
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Small)' == 'true'">
+    <TrimmerRootAssembly Include="ClosedXML" />
+    <TrimmerRootAssembly Include="ClosedXML.Parser" />
+    <TrimmerRootAssembly Include="DocumentFormat.OpenXml" />
+    <TrimmerRootAssembly Include="DocumentFormat.OpenXml.Framework" />
+    <TrimmerRootAssembly Include="Avalonia.Controls.DataGrid" />
+  </ItemGroup>
+
+  <!-- SkiaSharp and HarfBuzz ship 105 MB of debug symbols that land next to the published exe; nobody needs them. -->
+  <Target Name="RemoveNativeSymbols" AfterTargets="Publish">
+    <ItemGroup>
+      <NativeSymbols Include="$(PublishDir)*.pdb" />
+    </ItemGroup>
+    <Delete Files="@(NativeSymbols)" />
+  </Target>
+
+</Project>

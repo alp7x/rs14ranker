@@ -1,0 +1,272 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <!-- Rocksmith's path colours (from the game's path icons) on its dark navy -->
+    <SolidColorBrush x:Key="LeadBrush" Color="#F07830" />
+    <SolidColorBrush x:Key="RhythmBrush" Color="#18C030" />
+    <SolidColorBrush x:Key="BassBrush" Color="#00A8D8" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#F07830" />
+    <SolidColorBrush x:Key="PanelBrush" Color="#15223A" />
+    <SolidColorBrush x:Key="PanelBorderBrush" Color="#22344F" />
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#93A4C0" />
+    <SolidColorBrush x:Key="TrackBrush" Color="#22344F" />
+    <SolidColorBrush x:Key="GuitarBrush" Color="#B07CFF" />
+    <!-- No reserved sort-arrow slot in column headers (it left an empty box and cropped short headers). -->
+    <x:Double x:Key="DataGridSortIconMinWidth">0</x:Double>
+    <x:Double x:Key="ScrollBarSize">10</x:Double>
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="#0E1828" />
+  </Style>
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource PanelBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+  </Style>
+  <!-- A failure in the status line (R63): the red of the problem list, a little bolder. -->
+  <Style Selector="TextBlock.muted.error">
+    <Setter Property="Foreground" Value="#FF6B73" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.h2">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+    <Setter Property="Margin" Value="0,14,0,6" />
+  </Style>
+  <!-- The × in the search box (R66). -->
+  <!-- Small × buttons (search box, Filters button), R67: a drawn cross, so it sits exactly in the middle. -->
+  <Style Selector="Button.clearX">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Opacity" Value="0.65" />
+  </Style>
+  <Style Selector="Button.clearX /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.clearX:pointerover">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button.clearX:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#33FFFFFF" />
+  </Style>
+  <Style Selector="Button.clearX:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="#55FFFFFF" />
+  </Style>
+  <Style Selector="Path.crossIcon">
+    <Setter Property="Data" Value="M 0,0 L 8,8 M 8,0 L 0,8" />
+    <Setter Property="Stroke" Value="White" />
+    <Setter Property="StrokeThickness" Value="1.6" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.filePath:pointerover">
+    <Setter Property="TextDecorations" Value="Underline" />
+  </Style>
+  <Style Selector="Button.accent">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.accent /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+    <Setter Property="Foreground" Value="#151821" />
+  </Style>
+  <Style Selector="Button.accent:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#FFA64D" />
+    <Setter Property="Foreground" Value="#151821" />
+  </Style>
+  <Style Selector="ProgressBar.skill">
+    <Setter Property="Height" Value="8" />
+    <Setter Property="MinHeight" Value="8" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    <Setter Property="Background" Value="{StaticResource TrackBrush}" />
+  </Style>
+  <Style Selector="ProgressBar.lead"><Setter Property="Foreground" Value="{StaticResource LeadBrush}" /></Style>
+  <Style Selector="ProgressBar.rhythm"><Setter Property="Foreground" Value="{StaticResource RhythmBrush}" /></Style>
+  <Style Selector="ProgressBar.bass"><Setter Property="Foreground" Value="{StaticResource BassBrush}" /></Style>
+  <Style Selector="ProgressBar.guitar"><Setter Property="Foreground" Value="{StaticResource GuitarBrush}" /></Style>
+  <Style Selector="TextBlock.guitar"><Setter Property="Foreground" Value="{StaticResource GuitarBrush}" /></Style>
+  <Style Selector="ProgressBar.overall"><Setter Property="Foreground" Value="#F0F0F0" /></Style>
+  <Style Selector="TextBlock.lead"><Setter Property="Foreground" Value="{StaticResource LeadBrush}" /></Style>
+  <Style Selector="TextBlock.rhythm"><Setter Property="Foreground" Value="{StaticResource RhythmBrush}" /></Style>
+  <Style Selector="TextBlock.bass"><Setter Property="Foreground" Value="{StaticResource BassBrush}" /></Style>
+  <Style Selector="ToggleButton.filter">
+    <Setter Property="Margin" Value="0,0,6,6" />
+    <Setter Property="Padding" Value="7,4" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.filterlabel">
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="14,0,6,6" />
+  </Style>
+  <!-- A rim in the window colour around the path icons: visible on a lit button, invisible on an off one. -->
+  <Style Selector="Border.pathicon">
+    <Setter Property="BorderBrush" Value="#0E1828" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <!-- Off: outlined and dimmed, so on/off are easy to tell apart. -->
+  <Style Selector="ToggleButton.filter:unchecked /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="#2E4566" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="#6F819E" />
+  </Style>
+  <Style Selector="ToggleButton.filter:unchecked">
+    <Setter Property="Opacity" Value="0.75" />
+  </Style>
+  <Style Selector="ToggleButton.filter:unchecked:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#1B2B47" />
+    <Setter Property="Foreground" Value="#B8C6DC" />
+  </Style>
+  <Style Selector="ToggleButton.filter:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+    <Setter Property="Foreground" Value="#151821" />
+  </Style>
+  <Style Selector="ToggleButton.filter:checked:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#FFA64D" />
+    <Setter Property="Foreground" Value="#151821" />
+  </Style>
+  <Style Selector="ToggleButton.filter.rhythm:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource RhythmBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.filter.rhythm:checked:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#3EDC55" />
+  </Style>
+  <Style Selector="ToggleButton.filter.bass:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BassBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.filter.bass:checked:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#33C4F0" />
+  </Style>
+  <Style Selector="ToggleButton.filter.neutral:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="#6C8CC0" />
+    <Setter Property="Foreground" Value="#0E1828" />
+  </Style>
+  <Style Selector="ToggleButton.filter.neutral:checked:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#86A4D4" />
+    <Setter Property="Foreground" Value="#0E1828" />
+  </Style>
+  <!-- Detail panel path badge: looks like the old badge, hover shows it can be clicked. -->
+  <Style Selector="Button.pathBadge">
+    <Setter Property="Background" Value="#0E1828" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="4,2,10,2" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.pathBadge:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#22385C" />
+  </Style>
+  <Style Selector="DataGrid">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="GridLinesVisibility" Value="All" />
+    <Setter Property="VerticalGridLinesBrush" Value="#1E2E48" />
+    <Setter Property="HorizontalGridLinesBrush" Value="#1E2E48" />
+  </Style>
+  <!-- Column headers: panel colour, compact padding, and no reserved sort-arrow space unless sorted
+       (the empty slot showed as a dark block and cropped narrow headers such as "FC"). -->
+  <Style Selector="DataGridColumnHeader">
+    <Setter Property="Background" Value="#1B2B47" />
+    <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <!-- Dragging a header to move a column: the header follows the mouse (solid, outlined) and a bright bar shows where
+       it will land. The theme's bar colour (DataGridDropLocationIndicatorBackground) isn't defined, so it was invisible. -->
+  <Style Selector="DataGrid">
+    <Setter Property="DropLocationIndicatorTemplate">
+      <Template>
+        <Rectangle Fill="#F0C040" Width="3" />
+      </Template>
+    </Setter>
+  </Style>
+  <Style Selector="DataGridColumnHeader:dragIndicator">
+    <Setter Property="Opacity" Value="0.9" />
+    <Setter Property="Background" Value="#2C4470" />
+    <Setter Property="Foreground" Value="#E8EEF8" />
+    <Setter Property="BorderBrush" Value="#F0C040" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <!-- The sort arrow sits right of the text; a centred header centres text + arrow together (the theme does that),
+       so the column only needs room for the arrow (R35). Its margin only counts while it is shown. -->
+  <Style Selector="DataGridColumnHeader /template/ Path#SortIcon">
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector="DataGridColumnHeader:sortascending /template/ Path#SortIcon, DataGridColumnHeader:sortdescending /template/ Path#SortIcon">
+    <Setter Property="Margin" Value="4,0,0,0" />
+  </Style>
+  <!-- Cells: no padding; the text has the same 8 px each side as the headers (MainWindow.CellPad), and wraps when a
+       value is longer than the column's maximum width. Text columns left, numbers centred. -->
+  <Style Selector="DataGridCell">
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="DataGridCell.left > TextBlock, DataGridCell.center > TextBlock">
+    <Setter Property="Margin" Value="8,4" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- Numbers, dates and short codes never wrap (only long text in left-aligned columns does). -->
+  <Style Selector="DataGridCell.center > TextBlock">
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="TextAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+  <!-- Scroll bars always shown at full size (the auto-hiding ones only appeared after a delay). -->
+  <!-- Slim, always-visible scroll bars: no arrow buttons, full-size rounded thumb (the theme's thumb was thin
+       until hovered, then jumped to full size). -->
+  <Style Selector="ScrollBar">
+    <Setter Property="AllowAutoHide" Value="False" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ScrollBar /template/ RepeatButton#PART_LineUpButton">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="ScrollBar /template/ RepeatButton#PART_LineDownButton">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Rectangle#TrackRect">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Grid#Root">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <!-- A long list made the thumb a 10 px sliver (the default minimum), hard to grab (R36). -->
+  <Style Selector="ScrollBar:vertical /template/ Thumb">
+    <Setter Property="MinHeight" Value="40" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ Thumb">
+    <Setter Property="MinWidth" Value="40" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb">
+    <Setter Property="Background" Value="#3A5274" />
+    <Setter Property="RenderTransform" Value="none" />
+    <Setter Property="CornerRadius" Value="5" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb:pointerover /template/ Border">
+    <Setter Property="Background" Value="#5A78A4" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb:pressed /template/ Border">
+    <Setter Property="Background" Value="#7896C2" />
+  </Style>
+</Styles>

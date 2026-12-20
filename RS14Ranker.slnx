@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RsDiff.App/RsDiff.App.csproj" />
+    <Project Path="src/RsDiff.Cli/RsDiff.Cli.csproj" />
+    <Project Path="src/RsDiff.Core/RsDiff.Core.csproj" />
+  </Folder>
+</Solution>
