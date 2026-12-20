@@ -14,7 +14,7 @@
 
 ## Getting Started
 
-1. Download the latest `RS14Ranker.exe` from the Releases page: <!-- link to the latest release -->
+1. Download the latest `RS14Ranker.exe` from the [Releases page](https://github.com/alp7x/rs14ranker/releases/latest).
 2. Put `RS14Ranker.exe` anywhere you like and double-click to run it.
    > **Note on Windows SmartScreen:** Because the `.exe` is not code-signed, Windows SmartScreen may show a warning on first launch. Click **More info → Run anyway**.
 3. Click **Load my Rocksmith library**. RS14Ranker finds your Steam installation automatically and scans both `songs.psarc` (disc songs) and your `dlc` folder (including `.disabled` song archives).
