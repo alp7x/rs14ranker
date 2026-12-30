@@ -102,12 +102,12 @@ void Song(string file, string artist, string title, int version, (string Arr, st
     string key = new(title.Where(char.IsLetterOrDigit).ToArray());
     foreach (var (arr, pid, seed) in arrs)
     {
-        string b = $"{key.ToLowerInvariant()}_{arr.ToLowerInvariant()}";
+        string b = $"{key.ToLowerInvariant()}_{arr.ToLowerInvariant().Replace(" ", "")}";
         var attrs = new Dictionary<string, object>
         {
             ["ArrangementName"] = arr, ["PersistentID"] = pid, ["SongKey"] = key, ["SongName"] = title, ["ArtistName"] = artist,
             ["AlbumName"] = "Album", ["SongYear"] = 1990 + seed % 30, ["SongDifficulty"] = 0.5,
-            ["ArrangementProperties"] = new Dictionary<string, int> { ["pathLead"] = arr == "Lead" ? 1 : 0, ["pathRhythm"] = arr == "Rhythm" ? 1 : 0, ["pathBass"] = arr == "Bass" ? 1 : 0 },
+            ["ArrangementProperties"] = new Dictionary<string, int> { ["bonusArr"] = arr.StartsWith("Bonus") ? 1 : 0, ["pathLead"] = arr.Contains("Lead") ? 1 : 0, ["pathRhythm"] = arr == "Rhythm" ? 1 : 0, ["pathBass"] = arr == "Bass" ? 1 : 0 },
         };
         files[$"manifests/songs_dlc_{key}/{b}.json"] = JsonSerializer.SerializeToUtf8Bytes(new { Entries = new Dictionary<string, object> { [pid] = new { Attributes = attrs } } });
         files[$"songs/bin/generic/{b}.sng"] = "not an sng"u8.ToArray();
@@ -422,5 +422,188 @@ window.Close();
 Settle();
 var s = File.ReadAllText(Path.Combine(home, ".local/share/RS14Ranker/settings.json"));
 Check(s.Contains("\"DetailWidth\":400") || s.Contains("\"DetailWidth\""), "Q9 window placement saved");
+
+// ---------- R81: the 14 bugs of the December 2026 review ----------
+{
+    string data = Path.Combine(home, ".local/share/RS14Ranker"), song2 = Path.Combine(songs, "A_p.psarc");
+    string D(DateTime d) => d.ToString("yyyy-MM-ddTHH:mm:ss");
+    var ago = DateTime.Now.AddDays(-30);
+    var st = new Dictionary<string, (double M, int S, int P, string D)>();
+    MainViewModel v = vm;
+    void Fresh()
+    {
+        foreach (var d in new[] { data, songs }) { if (Directory.Exists(d)) Directory.Delete(d, true); }
+        Directory.CreateDirectory(songs);
+        st.Clear();
+    }
+    void Start() { v = new MainViewModel(); Wait(v.InitializeAsync()); }
+    void Read() { Profile(st); Wait(v.LoadProfileAsync()); }
+    void Add() { Profile(st); Start(); Wait(v.AddPathsAsync([songs])); }
+    RowViewModel? O(string pid) => v.AllRows.FirstOrDefault(r => r.Entry.PersistentId == pid);
+    bool Same(double a, double b) => Math.Abs(a - b) < 0.01;
+    void Later(string file, int minutes) => File.SetLastWriteTimeUtc(Path.Combine(songs, file), DateTime.UtcNow.AddMinutes(minutes));
+    List<RsDiff.Core.Library.ChartGain> Gains() => v.ProfileHistory!.Days.SelectMany(d => d.Charts).ToList();
+
+    // 1: a deleted chart with progress survives a start without a profile, and another profile.
+    Fresh();
+    st["AL"] = (0.95, 50, 5, D(ago)); st["BL"] = (0.9, 50, 5, D(ago));
+    Song("A_p.psarc", "A", "Alpha", 1, [("Lead", "AL", 1)]);
+    Song("B_p.psarc", "B", "Beta", 1, [("Lead", "BL", 2)]);
+    Add();
+    File.Delete(Path.Combine(songs, "B_p.psarc"));
+    Wait(v.RefreshAsync());
+    double both = v.Lead.Exp;
+    File.Move(profile, profile + ".x");
+    Start();
+    Check(v.SelectedProfile is null && O("BL") is { Entry.Deleted: true }, "R81-1 start without a profile keeps the deleted chart");
+    File.Move(profile + ".x", profile);
+    Start();
+    Check(Same(v.Lead.Exp, both), "R81-1 its EXP is back with the profile");
+    string other = Path.Combine(remote, "FFFF_PRFLDB");
+    var mine = File.ReadAllBytes(profile);
+    Profile([]);
+    File.Move(profile, other);
+    File.WriteAllBytes(profile, mine);
+    Start();
+    v.SelectedProfile = v.Profiles.First(p => p.File == other);
+    Wait(v.LoadProfileAsync());
+    Wait(v.RefreshAsync());
+    v.SelectedProfile = v.Profiles.First(p => p.File == profile);
+    Wait(v.LoadProfileAsync());
+    Check(Same(v.Lead.Exp, both), "R81-1 another profile in between doesn't drop it either");
+    File.Delete(other);
+
+    // 3: an unreadable library is reported and kept.
+    File.WriteAllText(Path.Combine(data, "library.json"), "{ broken");
+    Start();
+    Check(v.Errors.Contains("Couldn't read your saved library") && Directory.GetFiles(data, "library.json.unreadable-*").Length == 1, "R81-3 unreadable library.json: message and copy");
+
+    // 2: overwritten in place with other notes and ids, twice; survives a restart; goes when the old chart is back.
+    Fresh();
+    st["AL"] = (0.95, 50, 5, D(ago));
+    Song("A_p.psarc", "A", "Alpha", 1, [("Lead", "AL", 1)]);
+    Add();
+    double old = v.Lead.Exp;
+    var firstVersion = File.ReadAllBytes(song2);
+    O("AL")!.Tags = "keep me";
+    Song("A_p.psarc", "A", "Alpha", 2, [("Lead", "AL2", 98)]); Later("A_p.psarc", 5);
+    Wait(v.RefreshAsync());
+    Check(old > 0 && Same(v.Lead.Exp, old) && O("AL2")!.Tags == "keep me", $"R81-2 replaced chart keeps its EXP ({old:0} → {v.Lead.Exp:0})");
+    Song("A_p.psarc", "A", "Alpha", 3, [("Lead", "AL3", 99)]); Later("A_p.psarc", 9);
+    Wait(v.RefreshAsync());
+    Start();
+    Check(Same(v.Lead.Exp, old) && O("AL") is { Entry: { Replaced: true, Deleted: true } } && O("AL2") is null && O("AL3") is { Entry.Deleted: false },
+        "R81-2 after another update and a restart too; an unplayed old chart goes");
+    Check(v.Status.Contains("nothing new"), "R81-2 the file isn't analyzed again at every start: " + v.Status);
+    File.WriteAllBytes(song2, firstVersion); Later("A_p.psarc", 12);
+    Wait(v.RefreshAsync());
+    Check(v.AllRows.Count == 1 && O("AL") is { Entry.Deleted: false } && Same(v.Lead.Exp, old), "R81-2 the first version put back: one live chart");
+
+    // 5: typed masteries undone.
+    Fresh();
+    st["AL"] = (0.90, 50, 5, D(ago)); st["CL"] = (1.0, 5, 5, D(ago));   // Gamma: 100% bug
+    Song("A_p.psarc", "A", "Alpha", 1, [("Lead", "AL", 1)]);
+    Song("B_p.psarc", "B", "Beta", 1, [("Lead", "BL", 2)]);
+    Song("C_p.psarc", "C", "Gamma", 1, [("Lead", "CL", 3)]);
+    Add();
+    double startExp = v.Lead.Exp;
+    foreach (var pid in new[] { "AL", "BL", "CL" }) v.SetMastery(O(pid)!, 1.0);
+    Check(Gains().Count == 3 && Gains().All(g => g.NewFullCombo), "R81-5 three typed full combos logged");
+    v.SetMastery(O("CL")!, 0.96);
+    Check(Gains().Single(g => g.Name.Contains("Gamma")) is { NewFullCombo: false } g96 && Same(g96.MasteryAfter, 0.96)
+        && Same(g96.ExpGained, O("CL")!.Exp!.Value), "R81-5 a typed value corrected downwards corrects its gain");
+    for (int i = 0; i < 4; i++) v.Undo();
+    Check(Gains().Count == 0 && v.ProfileHistory!.Days.Count == 1 && Same(v.ProfileHistory.Days[0].Tracks["Lead"].Exp, startExp), "R81-5 undone: no gains left, start level right");
+    v.SetMastery(O("AL")!, 0.8);
+    v.Undo();
+    Check(Gains().Count == 0, "R81-5 typed lower and undone isn't a gain");
+    v.SetMastery(O("AL")!, 1.0); v.Undo(); v.Redo();
+    Check(Gains().Count == 1, "R81-5 redo logs it again, once");
+    v.Undo();
+    System.Threading.Thread.Sleep(1100);
+    st["BL"] = (1.0, O("BL")!.Notes, 3, D(DateTime.Now));
+    Read();
+    Check(Gains() is [{ NewFullCombo: true, Typed: false }], "R81-5 the real full combo later is logged");
+
+    // 6: first plays of a new file, together with a better old chart, both before the app was started.
+    Fresh();
+    st["AL"] = (0.90, 50, 5, D(ago));
+    Song("A_p.psarc", "A", "Alpha", 1, [("Lead", "AL", 1)]);
+    Add();
+    v.ProfileHistory!.Recorded = v.ProfileHistory.Days[0].Updated = DateTime.Now.AddDays(-1);
+    v.ProfileHistory.Days[0].Date = DateTime.Today.AddDays(-1);
+    v.History.Save();
+    Song("N_p.psarc", "N", "New", 1, [("Lead", "NL", 5)]);
+    Song("P_p.psarc", "P", "Past", 1, [("Lead", "PL", 6)]);
+    st["AL"] = (0.95, 60, 6, D(DateTime.Now.AddHours(-1))); st["NL"] = (0.97, 100, 2, D(DateTime.Now.AddHours(-1))); st["PL"] = (0.97, 100, 2, D(ago));
+    Profile(st);
+    Start();
+    Check(Gains().Select(g => g.Name).Order().SequenceEqual(["A – Alpha", "N – New"]), "R81-6 the new song's first plays are logged, old plays aren't: " + string.Join(", ", Gains().Select(g => g.Name)));
+    Start();
+    Check(Gains().Count == 2, "R81-6 and only once");
+
+    // 7: two bonus leads in one CDLC are two charts; an update keeps them apart.
+    Fresh();
+    Song("A_v1_p.psarc", "A", "Alpha", 1, [("Lead", "AL", 1), ("Bonus Lead 1", "B1", 2), ("Bonus Lead 2", "B2", 3)]);
+    Add();
+    foreach (var r in v.AllRows) st[r.Entry.PersistentId] = (1.0, r.Notes, 1, D(ago));
+    Read();
+    double sum = v.AllRows.Sum(r => r.Exp ?? 0);
+    Check(v.Lead.FullCombos == 3 && Same(v.Lead.Exp, sum) && v.AllRows.All(r => r.ExpCounted), "R81-7 two bonus leads both count");
+    Song("A_v2_p.psarc", "A", "Alpha", 2, [("Lead", "XL", 1), ("Bonus Lead 1", "X1", 2), ("Bonus Lead 2", "X2", 33)]);
+    Wait(v.RefreshAsync());
+    Check(v.Lead.FullCombos == 3 && Same(v.Lead.Exp, sum) && v.AllRows.Count(r => r.IsOldVersion) == 3, "R81-7 a newer version doesn't count them twice");
+
+    // 8, 9: masteries as shown.
+    st["AL"] = (0.99994, 10, 3, D(ago)); st["B1"] = (0.9996, O("B1")!.Notes, 1, D(ago));
+    Read();
+    v.MaxMastery = 99.99; v.FlushPendingFilter();
+    Check(v.Rows.Any(r => r.Entry.PersistentId == "AL") && v.Rows.All(r => r.Progress?.FullCombo != true), "R81-9 up to 99.99 %: 99.994 % shown, full combos hidden");
+    v.MaxMastery = 100; v.MinMastery = 100; v.FlushPendingFilter();
+    Check(v.Rows.Count > 0 && v.Rows.All(r => r.Progress!.FullCombo), "R81-9 at 100 %: full combos");
+    v.ResetFilters();
+    int low = Enumerable.Range(0, 10001).Count(i => { MainViewModel.TryParseMastery((i / 100.0).ToString("0.00"), out var m); return (int)Math.Round(RsDiff.Core.Library.Progress.Shown(m!.Value) * 10000) != i; });
+    Check(low == 0 && RsDiff.Core.Library.Progress.Shown(0.99996) == 0.9999, "R81-8 every two-decimal mastery shows as typed");
+
+    // 10, 11
+    Fresh();
+    Song("A_v1_p.psarc", "A", "Alpha", 1, [("Lead", "AL", 1)]);
+    Add();
+    O("AL")!.Tags = "todo";
+    Song("A_v2_p.psarc", "A", "Alpha", 2, [("Lead", "AL2", 9)]);
+    Wait(v.RefreshAsync());
+    bool carried = O("AL2")!.Tags == "todo";
+    O("AL2")!.Tags = "";
+    Later("A_v2_p.psarc", 9);
+    Wait(v.RefreshAsync());
+    Check(carried && O("AL2")!.Tags == "", "R81-10 tags carried to v2 once; cleared ones stay cleared");
+    Later("A_v2_p.psarc", 19);
+    var scan = v.RefreshAsync();
+    v.Clear();
+    Check(v.StatusIsError, "R81-11 Clear library refused while loading");
+    Wait(scan);
+    Check(v.AllRows.Count == 2 && v.LibraryRoots.Count == 1, "R81-11 library whole after it");
+    v.Clear();
+    Check(v.AllRows.Count == 0 && v.LibraryRoots.Count == 0, "R81-11 and cleared when idle");
+
+    // 14
+    Check(MainViewModel.TryParseTick("DOĞRU", out var on) && on && MainViewModel.TryParseTick("YANLIŞ", out on) && !on && !MainViewModel.TryParseTick("maybe", out _), "R81-14 Turkish ticks");
+    var slider = new RsDiff.App.Controls.RangeSlider { Maximum = 100, UpperValue = 100, Step = 1, Width = 300 };
+    var elsewhere = new Border { Height = 100, Width = 300, Background = Avalonia.Media.Brushes.Black };
+    var sw = new Window { Width = 320, Height = 200, Content = new StackPanel { Children = { slider, elsewhere } } };
+    IPointer? pointer = null;
+    slider.PointerPressed += (_, e) => pointer = e.Pointer;
+    sw.Show();
+    Settle();
+    var at = slider.TranslatePoint(new Point(60, 11), sw)!.Value;
+    sw.MouseDown(at, MouseButton.Left);
+    double pressed = slider.LowerValue;
+    pointer!.Capture(elsewhere);   // what a window switch does
+    pointer.Capture(null);
+    sw.MouseMove(at + new Point(60, 0));
+    Check(pressed > 0 && slider.LowerValue == pressed, "R81-14 slider lets go when the pointer is taken away");
+    sw.Close();
+    Check(new MainWindow { DataContext = v }.Title == $"RS14Ranker v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}", "R81-13 full version in the title");
+}
 Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
 return failures;

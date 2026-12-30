@@ -58,17 +58,23 @@ public static class Progress
         return fcExp * Math.Pow(mastery, k);
     }
 
+    /// <summary>A mastery as it is shown: floored to 0.01 % like the game (99.996 % isn't 100.00 %). The tiny extra keeps a
+    /// value typed with two decimals (R81: 96.46 is stored as 0.96459999…, which showed as 96.45).</summary>
+    public static double Shown(double mastery) => Math.Floor(mastery * 10000 + 1e-6) / 10000;
+
     /// <summary>Total EXP needed to reach a level (Gentle curve) when level 100 takes level100 EXP.</summary>
     public static double ExpForLevel(int level, double level100) => level100 * level * (level + 1) / (100.0 * 101.0);
 
-    /// <summary>Level reached with this much EXP (0–100), and the share of the way to the next level.</summary>
+    /// <summary>Level reached with this much EXP (0 and up; Level 100 is the reference milestone), and the share of the way to the next level.</summary>
     public static (int Level, double ToNext) Level(double exp, double level100)
     {
-        int level = 0;
-        while (level < 100 && exp >= ExpForLevel(level + 1, level100)) level++;
-        if (level >= 100) return (100, 1);
+        if (!(exp > 0) || !(level100 > 0) || !double.IsFinite(exp) || !double.IsFinite(level100)) return (0, 0);
+        double q = exp * (100.0 * 101.0) / level100;
+        int level = (int)Math.Min(int.MaxValue - 1, Math.Floor((Math.Sqrt(1 + 4 * q) - 1) / 2));
+        while (level > 0 && exp < ExpForLevel(level, level100)) level--;
+        while (level < int.MaxValue - 1 && exp >= ExpForLevel(level + 1, level100)) level++;
         double a = ExpForLevel(level, level100), b = ExpForLevel(level + 1, level100);
-        return (level, (exp - a) / (b - a));
+        return (level, b > a ? Math.Clamp((exp - a) / (b - a), 0, 1) : 0);
     }
 
     /// <summary>EXP needed for level 100 of a track: "Lead", "Rhythm", "Bass", "Guitar" (Lead + Rhythm) or "Rocksmith" (all).</summary>

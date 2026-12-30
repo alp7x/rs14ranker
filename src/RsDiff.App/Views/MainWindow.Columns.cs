@@ -374,7 +374,7 @@ public partial class MainWindow
     {
         Action<RowViewModel, string>? set = col.Tag switch
         {
-            CustomColumn { IsCheck: true } tick => (r, v) => r.Checks[tick.Id] = v.Trim().ToLowerInvariant() is "✓" or "1" or "x" or "yes" or "true",
+            CustomColumn { IsCheck: true } tick => (r, v) => { if (MainViewModel.TryParseTick(v, out bool on)) r.Checks[tick.Id] = on; },
             CustomColumn def => (r, v) => r.Custom[def.Id] = v.Trim(),
             _ when Equals(col.Header, "Tags") => (r, v) => r.Tags = string.Join(", ", UserData.Parse(v)),
             _ when Equals(col.Header, "Mastery") => (r, v) => { if (MainViewModel.TryParseMastery(v, out var m)) Vm.SetMastery(r, m); },
@@ -393,6 +393,11 @@ public partial class MainWindow
             if (Equals(col.Header, "Mastery") && lines.FirstOrDefault(l => !MainViewModel.TryParseMastery(l, out _)) is { } bad)
             {
                 Vm.ShowError($"\"{bad.Trim()}\" isn't a valid mastery. Paste numbers from 0 to 100 (e.g. 99.5), or leave blank to use the game's score.");
+                return;
+            }
+            if (col.Tag is CustomColumn { IsCheck: true } && lines.FirstOrDefault(l => !MainViewModel.TryParseTick(l, out _)) is { } odd)
+            {
+                Vm.ShowError($"\"{odd.Trim()}\" isn't a tick. Paste TRUE or FALSE, 1 or 0, ✓, or leave blank to untick.");
                 return;
             }
             if (lines.Length > 1 && lines.Length != rows.Count)

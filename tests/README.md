@@ -7,10 +7,10 @@ writes to Rocksmith's files.
 Setup (Linux): `apt-get install dotnet-sdk-10.0`; for the Python scripts `pip install numpy scipy pycryptodome`.
 
 ## CoreTests (xUnit)
-`cd tests/CoreTests && dotnet test` — 38 tests: progress and EXP, saved data, backups, damaged files, exporter,
+`cd tests/CoreTests && dotnet test` — 49 tests: progress and EXP, saved data, backups, damaged files, exporter,
 Stats sheet (recalculated by LibreOffice when `soffice` is installed, otherwise that check is skipped), progress
 history (repricing, missed first plays, day levels), culture, and the difficulty-model changes since v0.60
-(stale anchors, string skips, rolled chords, held bends, guitar-only slides and hammer-ons/pull-offs).
+(stale anchors, string skips, rolled chords, held bends, guitar-only slides and hammer-ons/pull-offs, step-by-step glides).
 
 ## Headless (whole app, no window)
 ```

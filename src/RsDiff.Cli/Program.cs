@@ -97,11 +97,13 @@ static int Notes(string input, string output)
         Console.WriteLine("The output folder must not be inside the Rocksmith folder (nothing is ever written there).");
         return 1;
     }
-    Directory.CreateDirectory(outFull);
-    foreach (var old in Directory.EnumerateFiles(outFull, "Notes - *.zip")) File.Delete(old);
     const long PartLimit = 290L * 1024 * 1024; // the zip's own directory comes on top
     var files = SongLoader.FindSongFiles(inFull).Order(StringComparer.OrdinalIgnoreCase).ToList();
     Console.WriteLine($"{files.Count} song files under {inFull}");
+    // R81: checked before the old zips go (a wrong folder used to delete them and write nothing).
+    if (files.Count == 0) { Console.WriteLine("No song files there; nothing was changed."); return 1; }
+    Directory.CreateDirectory(outFull);
+    foreach (var old in Directory.EnumerateFiles(outFull, "Notes - *.zip")) File.Delete(old);
     var groups = new Dictionary<string, NotesZip>();
     int done = 0, written = 0, skipped = 0;
     long inBytes = 0, outBytes = 0;

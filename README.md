@@ -41,7 +41,7 @@ Once loaded, RS14Ranker caches your analyzed library so future startups are inst
 ![Song detail panel](docs/details.png)
 
 Select any row to open its full breakdown in the resizable right-hand panel:
-- **Header & stats:** Album art decoded straight from the `.psarc`, play count, song length, year, tuning, mastery, overall difficulty (with Rocksmith's own hidden `RS` rating for reference), and earned vs. full-combo EXP.
+- **Header & stats:** Album art decoded straight from the `.psarc`, play count (hover for exact last-played timestamp), song length, year, tuning, note count and last-played date, mastery, overall difficulty (with Rocksmith's own hidden `RS` rating for reference), and earned vs. full-combo EXP.
 - **Path override:** Click the path badge if a chart should count under a different path (Lead, Rhythm, or Bass) for your levels and filters.
 - **Five-skill breakdown:** Visual bars for **Picking**, **Fretting**, **Shifting**, **Chords**, and **Articulation** (Technique).
 - **Phrases strip:** Mirrors Rocksmith's phrase bar (block width = phrase length, height = Dynamic Difficulty levels, color = relative phrase difficulty). Hover any block to see its section name, time range, difficulty, and DD level count.
@@ -98,7 +98,7 @@ Every note and chord contributes effort across five skills:
 - **Syncopation:** Notes that enter off the beat after a rest or a held note have to be placed by feel, with trickier off-beat rhythms costing more than a plain "and".
 
 #### Fretting
-- **Finger placements:** Moving a fretting finger to a new string or fret takes effort scaled by speed and neck comfort, with your ring and pinky fingers working a bit harder than your index and middle; a finger already sitting on the right fret (such as the held lower finger in a trill or pull-off) is free. Open strings, fret-hand mutes, and right-hand taps don't count as fretted placements.
+- **Finger placements:** Moving a fretting finger to a new string or fret takes effort scaled by speed and neck comfort, with your ring and pinky fingers working a bit harder than your index and middle; a finger already sitting on the right fret (such as the held lower finger in a trill or pull-off) or gliding continuously along the string during a step-by-step slide is free. Open strings, fret-hand mutes, and right-hand taps don't count as fretted placements.
 - **Moving a held shape & fast chains:** Sliding a held shape like a power chord to a new spot is much easier than rebuilding a chord from scratch—but several quick moves of the shape in a row lose that comfort, because the hand has no time to settle.
 - **Overlap with hand shifts:** When your whole hand shifts to a new position on the neck, individual finger placement counts for less because Shifting already accounts for moving and landing your hand.
 - **Single-note stretches, cramping & crossed fingers:** Single notes played close together in the same hand position are checked for wide stretches past each finger pair's comfortable reach, adjacent fingers squeezed too tightly together, and a higher finger reaching behind a lower one (leveling off where a player would naturally shift instead of stretching).
@@ -118,7 +118,7 @@ Every note and chord contributes effort across five skills:
 
 #### Articulation
 - **Bends & held bends:** Bending a string takes effort that grows with how far you have to push the pitch; picking a note that's already held bent from the note right before it on the same fret costs much less than bending up fresh.
-- **Pitched slides, chord slides, reversals & glides:** Pitched slides are easy to miss cleanly (especially on guitar) and get harder with each extra string sliding together; immediately reversing direction into another slide adds extra difficulty, while gliding smoothly step-by-step in the same direction is heavily discounted as one continuous slide.
+- **Pitched slides, chord slides, reversals & glides:** Pitched slides are easy to miss cleanly (especially on guitar) and get harder with each extra string sliding together; immediately reversing direction into another slide adds extra difficulty, while gliding smoothly step-by-step in the same direction (whether linked or charted as consecutive matching slide steps) is heavily discounted as one continuous slide.
 - **Unpitched slides:** Count for only a small amount, since they rarely need pinpoint landing.
 - **Hammer-ons & pull-offs:** Add fretting-hand articulation effort (more on guitar than on bass), balancing out the saved pick stroke.
 - **Tapping:** Adds articulation effort while counting as a picking-hand attack instead of a fretting-hand placement.
@@ -149,8 +149,8 @@ As the song plays, every note and chord feeds into a running "strain" for each s
 - **Neck position comfort:** Low-fret discomfort across frets `1–3`; fingertip cramping starting around the `12th` fret on guitar (later on bass, driven by fret width in mm); body-reach discomfort past fret `15`. High-fret cramping and body reach follow the fret-hand position (FHP).
 
 #### Per-skill thresholds & weights
-- **Picking:** Multi-string strums discounted `×0.65`; string changes keep at least `50%` of their cost at slow tempos; repeating patterns check the last `4` attacks, while fast repeats faster than 16th notes at `160 BPM` retain more cost; rolled chords match single notes `< 0.05 s` apart on neighbouring strings (or skipping at most `1` unplayed string) inside a chord hand shape; tremolo injects `8 picks/s` (capped at `60 s`). Hammer-ons, pull-offs, and `LinkNext` continuations incur no picking cost.
-- **Fretting:** Finger placements are halved (`×0.5`) during a hand shift; consecutive held-shape moves within `0.3 s` fade out the held-shape discount; single-note stretch tracks a `0.35 s` window in the same FHP, penalizing spans beyond comfortable finger-pair mm widths, adjacent fingers closer than `14 mm`, and crossed fingers.
+- **Picking:** Multi-string strums discounted `×0.65`; string changes keep at least `50%` of their cost at slow tempos; repeating patterns check the last `4` attacks, while fast repeats faster than 16th notes at `160 BPM` retain more cost; rolled chords match single notes `< 0.05 s` apart on neighbouring strings (or skipping at most `1` unplayed string) inside a chord hand shape; tremolo injects `8 picks/s` (capped at `60 s`), and fast unlinked step-by-step glides (`> 8/s`) are capped at the tremolo rate. Hammer-ons, pull-offs, and `LinkNext` continuations incur no picking cost.
+- **Fretting:** Finger placements are halved (`×0.5`) during a hand shift; consecutive held-shape moves within `0.3 s` fade out the held-shape discount; step-by-step glides (`1–2` frets in the same direction, linked or unlinked) keep fingers on the strings without fresh placements, chord-chain escalation, or new chord shapes; single-note stretch tracks a `0.35 s` window in the same FHP, penalizing spans beyond comfortable finger-pair mm widths, adjacent fingers closer than `14 mm`, and crossed fingers.
 - **Shifting:** Available time uses at least `60%` of the note gap plus `0.1 s` hit-window slack; notes within a `5-fret` span trigger a discounted within-reach shift; shifting via a slide costs `×0.5` (`×0` during a `1–2` fret glide); same-string single-note shifts cost `×0.5`.
 - **Chords:** Physical chord width applies to shapes spanning `3+` frets beyond a free width; crowding applies beyond `2` fingers on the same fret; palm-muted notes halve (`×0.5`) accidental-muting risk.
 - **Articulation (`Technique` in code):** Held bends match pre-bent notes on the same fret within `0.5 s` of a note that ended bent; pitched slides cost `1.4` on guitar vs. `0.7` on bass; hammer-ons/pull-offs cost `0.6` on guitar vs. `0.35` on bass; reversed chained slides (`3 → 5 → 3`) add a penalty while `1–2` fret same-direction glides (`10 → 11 → 12`) are heavily discounted; notes above fret `17` add a high-fret detection cost.
@@ -208,16 +208,16 @@ EXP = FC EXP × mastery^k     where k = 15 / D (kept between 0.75 and 8)
 - **Carry-over across updates:** RS14Ranker recognizes arrangements by their actual notes, not just their file or internal ID. When a CDLC updates and gets new IDs, any arrangement whose notes didn't change automatically keeps its profile score, tags, custom columns, and typed mastery.
 - **Deleted charts:** If you remove a `.psarc` you already have progress on, RS14Ranker keeps the entry marked `Deleted` so you never lose your earned EXP (hidden by default; toggle **Deleted** under **Files** to view or right-click to remove permanently).
 
-### Levels (0–100)
+### Levels
 RS14Ranker tracks five separate levels: **Lead**, **Rhythm**, **Bass**, **Guitar** (Lead + Rhythm), and **Rocksmith** (all three combined).
 
-Reaching level `L` (from `0` to `100`) takes:
+Reaching level `L` takes:
 
 ```text
 EXP for Level L = Level100 × L × (L + 1) / (100 × 101)
 ```
 
-Early levels come quickly and later levels grow steadily. Each path's **Level 100** target equals 1,000 full combos of that path's median 3-minute official arrangement:
+Early levels come quickly and later levels grow steadily, with **no upper level cap** (the same curve continues past Level 100). Each path's **Level 100** milestone equals 1,000 full combos of that path's median 3-minute official arrangement:
 
 | Track | Level 100 EXP |
 |---|---:|

@@ -32,7 +32,11 @@ public sealed class ProgressHistory
             var h = JsonSerializer.Deserialize<ProgressHistory>(File.ReadAllText(path), Options) ?? new();
             h.Profiles = new Dictionary<string, ProfileHistory>(
                 (h.Profiles ?? []).Where(kv => kv.Value != null), StringComparer.OrdinalIgnoreCase);
-            foreach (var p in h.Profiles.Values) p.Normalize();
+            foreach (var p in h.Profiles.Values)
+            {
+                p.Normalize();
+                p.SessionStart = p.Recorded;
+            }
             return h;
         }
         catch (Exception)
@@ -49,10 +53,6 @@ public sealed class ProgressHistory
         SafeFile.WriteAllText(path, JsonSerializer.Serialize(this, Options));
     }
 
-    /// <summary>Compares the charts' current scores with the last ones seen for this profile and writes down what got
-    /// better today. The first call for a profile only notes where things stand (a "Start" day). A chart seen for the first
-    /// time counts as a gain only when the profile says it was played after the last record (a newly added folder of
-    /// charts played long ago isn't today's progress). Returns true when something changed (save then).</summary>
     /// <summary>R74: up to v0.62 the table's "Last played" column wrote its date-only text back into the rows, so a chart
     /// played for the first time while the app was open looked played at midnight, before the last record, and its full
     /// combo was left out of the history (only the first one of each session counted). Puts such gains back: a chart
@@ -89,22 +89,43 @@ public sealed class ProgressHistory
         return changed;
     }
 
+    /// <summary>Compares the charts' current scores with the last ones seen for this profile and writes down what got
+    /// better today. The first call for a profile only notes where things stand (a "Start" day). A chart seen for the first
+    /// time counts as a gain only when the profile says it was played after the last record of the previous run of the app
+    /// (a newly added folder of charts played long ago isn't today's progress; a new song played before the app saw its
+    /// file is, R81). A typed mastery that was undone or lowered takes its gain back (R81). Returns true when something
+    /// changed (save then).</summary>
+    /// <param name="unscored">Keys of charts that are in the library but have no score at all now.</param>
     public bool Record(string profileId, string profileName, DateTime now, IReadOnlyList<ChartState> charts,
-        IReadOnlyDictionary<string, TrackState> tracks)
+        IReadOnlyDictionary<string, TrackState> tracks, IEnumerable<string>? unscored = null)
     {
         if (!Profiles.TryGetValue(profileId, out var ph)) Profiles[profileId] = ph = new ProfileHistory();
         ph.Name = profileName;
         bool first = ph.Last.Count == 0 && ph.Days.Count == 0;
         bool changed = first;
         var gains = new List<ChartGain>();
+        // The first record of a run happens before the scan finds new files, and moves Recorded to now: compare with
+        // the time as it was when the app started.
+        var since = ph.SessionStart is { } s && s < ph.Recorded ? s : ph.Recorded;
+        foreach (var key in unscored ?? [])
+        {
+            // The only score was typed in, and is gone again.
+            if (!ph.Last.TryGetValue(key, out var was) || !(was.Typed || ph.HasTypedGain(key, was.Mastery))) continue;
+            ph.TakeBackTyped(key, null);
+            ph.Last.Remove(key);
+            changed = true;
+        }
         foreach (var c in charts)
         {
+            changed |= ph.TakeBackTyped(c.Key, c);
             if (ph.Last.TryGetValue(c.Key, out var old))
             {
                 // Better: a higher mastery, a new full combo, or a "100% bug" chart that now earns EXP (its real
                 // mastery typed in: lower than the bugged 100 %, but worth more).
                 bool better = c.Mastery > old.Mastery + 1e-6 || (c.FullCombo && !old.FullCombo)
                               || (old.Broken && !c.Broken && c.Exp > old.Exp + 0.5);
+                // A typed mastery was cleared and the game's own score is back: only a gain if it was played since.
+                if (old.Typed && !c.Typed && !(c.LastPlayed > ph.Recorded)) better = false;
                 if (better)
                     gains.Add(new ChartGain
                     {
@@ -112,12 +133,12 @@ public sealed class ProgressHistory
                         ExpGained = Math.Max(0, c.Exp - old.Exp), NewFullCombo = c.FullCombo && !old.FullCombo, Typed = c.Typed,
                     });
                 if (Math.Abs(old.Mastery - c.Mastery) > 1e-9 || Math.Abs(old.Exp - c.Exp) > 1e-6 || old.FullCombo != c.FullCombo
-                    || old.Name != c.Name || old.Path != c.Path || old.Broken != c.Broken)
+                    || old.Name != c.Name || old.Path != c.Path || old.Broken != c.Broken || old.Typed != c.Typed)
                     changed = true;
             }
             else
             {
-                bool playedSince = c.LastPlayed is { } lp ? lp > ph.Recorded : c.Typed;
+                bool playedSince = c.LastPlayed is { } lp ? lp > since : c.Typed;
                 if (!first && c.Mastery > 0 && playedSince)
                     gains.Add(new ChartGain
                     {
@@ -128,7 +149,7 @@ public sealed class ProgressHistory
             }
             ph.Last[c.Key] = new ChartState
             {
-                Key = c.Key, Name = c.Name, Path = c.Path, Mastery = c.Mastery, Exp = c.Exp, FullCombo = c.FullCombo, Broken = c.Broken,
+                Key = c.Key, Name = c.Name, Path = c.Path, Mastery = c.Mastery, Exp = c.Exp, FullCombo = c.FullCombo, Broken = c.Broken, Typed = c.Typed,
             };
         }
         var today = now.Date;
@@ -172,6 +193,8 @@ public sealed class ProfileHistory
     public string Name { get; set; } = "";
     /// <summary>When the history last noted something (charts first seen after this count as new progress).</summary>
     public DateTime Recorded { get; set; }
+    /// <summary>Recorded as it was when the app loaded the history (null for a profile first seen in this run).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public DateTime? SessionStart { get; internal set; }
     /// <summary>The last score seen of every chart, by chart key.</summary>
     public Dictionary<string, ChartState> Last { get; set; } = [];
     public List<HistoryDay> Days { get; set; } = [];
@@ -189,6 +212,39 @@ public sealed class ProfileHistory
             d.Tracks ??= [];
             d.TracksBefore ??= [];
         }
+    }
+
+    internal bool HasTypedGain(string key, double mastery) =>
+        Days.Any(d => d.Charts.Any(g => g.Typed && g.Key == key && Math.Abs(g.MasteryAfter - mastery) < 1e-6));
+
+    /// <summary>R81: typed gains of a chart that are higher than its score is now (the typed mastery was undone, cleared
+    /// or corrected downwards) are cut back to the current score, or removed when nothing of them is left. Null = no
+    /// score any more. Gains from the game are never touched. True when something changed.</summary>
+    internal bool TakeBackTyped(string key, ChartState? now)
+    {
+        const double Full = 0.9995;
+        bool changed = false;
+        foreach (var day in Days)
+        for (int i = day.Charts.Count - 1; i >= 0; i--)
+        {
+            var g = day.Charts[i];
+            if (!g.Typed || g.Key != key) continue;
+            // Before this gain the chart had the "100% bug": any real mastery is a gain over it.
+            bool fromBug = g.MasteryBefore >= Full && (g.NewFullCombo || g.MasteryAfter < g.MasteryBefore);
+            double before = fromBug ? 0 : g.MasteryBefore;
+            if (now is null || now.Broken || now.Mastery <= before + 1e-9) day.Charts.RemoveAt(i);
+            else if (now.Mastery < g.MasteryAfter - 1e-9)
+            {
+                g.MasteryAfter = now.Mastery;
+                g.NewFullCombo &= now.FullCombo;
+                g.ExpGained = Math.Min(g.ExpGained, now.Exp);   // worked out exactly by Reprice
+                g.Typed = now.Typed;
+            }
+            else continue;
+            changed = true;
+        }
+        if (changed) Days.RemoveAll(d => !d.Start && d.Charts.Count == 0);
+        return changed;
     }
 
     /// <summary>R73: the EXP of past gains follows the current difficulty model, like everything else in the app (a gain
@@ -289,8 +345,8 @@ public sealed class ChartState
     public bool Broken { get; set; }
     /// <summary>Last played (from the profile); only used while recording, not saved.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public DateTime? LastPlayed { get; set; }
-    /// <summary>The mastery was typed in by the player; only used while recording.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool Typed { get; set; }
+    /// <summary>The mastery was typed in by the player.</summary>
+    public bool Typed { get; set; }
     /// <summary>Times played (profile); only used while recording.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public int Played { get; set; }
     /// <summary>The score came from another, identical version of the chart; only used while recording.</summary>

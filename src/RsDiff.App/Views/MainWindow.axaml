@@ -305,7 +305,8 @@
             <StackPanel DataContext="{Binding Selected}" x:DataType="vm:RowViewModel" Margin="0,0,16,0">
               <!-- Header in the style of Rocksmith's results screen: album art, path badge, title, artist -->
               <Grid ColumnDefinitions="Auto,*">
-                <Border Width="96" Height="96" CornerRadius="4" ClipToBounds="True" Background="#0E1828" VerticalAlignment="Top"
+                <Border Width="96" Height="96" CornerRadius="4" ClipToBounds="True" Background="#0E1828"
+                        BorderBrush="#2C4266" BorderThickness="1" VerticalAlignment="Top"
                         Margin="0,0,12,0" ToolTip.Tip="{Binding AlbumTip}">
                   <Panel>
                     <TextBlock Text="♫" FontSize="34" Foreground="#2E4566" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -326,7 +327,7 @@
                   <TextBlock Text="{Binding Artist}" FontSize="14" Foreground="#3FD0F0" TextWrapping="Wrap" />
                 </StackPanel>
               </Grid>
-              <Border Background="#0E1828" CornerRadius="3" Padding="10,5" Margin="0,8,0,0">
+              <Border Background="#0E1828" BorderBrush="#2C4266" BorderThickness="1" CornerRadius="4" Padding="10,5" Margin="0,8,0,0">
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <StackPanel.Styles>
                     <Style Selector="Rectangle.sep">
@@ -340,7 +341,7 @@
                       <Setter Property="VerticalAlignment" Value="Center" />
                     </Style>
                   </StackPanel.Styles>
-                  <StackPanel Orientation="Horizontal" Spacing="5" Background="Transparent" ToolTip.Tip="Times played (from your profile)">
+                  <StackPanel Orientation="Horizontal" Spacing="5" Background="Transparent" ToolTip.Tip="{Binding PlayedTip}">
                     <!-- Beamed eighth notes, rising left to right like Rocksmith's -->
                     <Path Fill="#E8EEF8" Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center"
                           Data="F1 M0.4,12.6 A2.7,1.9 0 1 1 5.8,12.6 A2.7,1.9 0 1 1 0.4,12.6 Z M4.6,12.4 L4.6,4.6 L5.8,4.3 L5.8,12.4 Z M8.4,10 A2.7,1.9 0 1 1 13.8,10 A2.7,1.9 0 1 1 8.4,10 Z M12.6,9.8 L12.6,1.6 L13.8,1.3 L13.8,9.8 Z M4.6,4.6 L13.8,1.3 L13.8,3.5 L4.6,6.8 Z" />
@@ -354,7 +355,24 @@
                   <TextBlock Text="{Binding TuningUpper}" />
                 </StackPanel>
               </Border>
-              <TextBlock Text="{Binding SubHeading}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
+              <WrapPanel Orientation="Horizontal" Margin="0,7,0,-5">
+                <Border Classes="metaChip" ToolTip.Tip="{Binding NotesChipTip}">
+                  <TextBlock Text="{Binding NotesChip}" />
+                </Border>
+                <Border Classes="metaChip" IsVisible="{Binding HasSourceChip}">
+                  <TextBlock Text="{Binding SourceChip}" TextWrapping="Wrap" />
+                </Border>
+                <Border Classes="metaChip" IsVisible="{Binding HasLastPlayed}" ToolTip.Tip="{Binding LastPlayedTip}">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Last played" Foreground="#7E93B5" />
+                    <TextBlock Text="{Binding LastPlayedDate}" Foreground="#C8D6EB" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="metaChip" Classes.warn="{Binding IsFileWarn}" Classes.danger="{Binding IsFileDanger}"
+                        IsVisible="{Binding HasFileStatusChip}">
+                  <TextBlock Text="{Binding FileStatusChip}" />
+                </Border>
+              </WrapPanel>
 
               <!-- Results-screen blocks: mastery | difficulty | EXP -->
               <Grid ColumnDefinitions="*,*,*" Margin="0,14,0,0">

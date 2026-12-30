@@ -112,7 +112,10 @@ public partial class MainViewModel
             }).ToList();
             var tracks = new[] { Overall, Guitar, Lead, Rhythm, Bass }.ToDictionary(t => t.Name,
                 t => new TrackState { Level = t.Level, Exp = t.Exp, FullCombos = t.FullCombos });
-            bool recorded = History.Record(HistoryId(p.File), p.Name, DateTime.Now, charts, tracks);
+            // Charts without any score now: a typed mastery that was undone takes its gain back (R81).
+            var scored = _all.Where(r => r.Progress != null).Select(r => ChartKey(r.Entry)).ToHashSet();
+            var unscored = _all.Where(r => r.Progress == null).Select(r => ChartKey(r.Entry)).Where(k => !scored.Contains(k)).Distinct().ToList();
+            bool recorded = History.Record(HistoryId(p.File), p.Name, DateTime.Now, charts, tracks, unscored);
             recorded |= History.RepairFirstPlays(HistoryId(p.File), charts, tracks);
             // R73: past gains (and the one just recorded) are worth what today's model says, like everything else in
             // the app — after a model change or a re-analysed chart too.
@@ -178,7 +181,7 @@ public partial class MainViewModel
         ProgressSummary? summary = SelectedProfile is null || path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ? null : new ProgressSummary(
             SelectedProfile.Name,
             new[] { Overall, Guitar, Lead, Rhythm, Bass }.Select(t => new TrackSummary(t.Name, t.Level, t.Exp, t.FullCombos,
-                t.Level100, t.Level >= 100 ? 0 : Core.Library.Progress.ExpForLevel(t.Level + 1, t.Level100) - t.Exp)).ToList(),
+                t.Level100, Math.Max(0, Core.Library.Progress.ExpForLevel(t.Level + 1, t.Level100) - t.Exp))).ToList(),
             OnePerChart(_all.Where(r => r.Progress != null)).Select(ToExport).ToList(),
             OnePerChart(_all.Where(r => !r.Entry.Deleted && !r.Entry.Disabled)).Select(ToExport).ToList());
         IsBusy = true;

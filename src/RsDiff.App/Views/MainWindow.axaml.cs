@@ -17,8 +17,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        var v = typeof(MainWindow).Assembly.GetName().Version;
-        Title = $"RS14Ranker v{v?.Major}.{v?.Minor}";
+        Title = $"RS14Ranker v{Program.AppVersion}";
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
         DataContextChanged += (_, _) =>
@@ -179,7 +178,7 @@ public partial class MainWindow : Window
         if (DataContext is not MainViewModel vm || vm.Selected is not { } row || sender is not Control anchor) return;
         var box = new TextBox
         {
-            Width = 90, Text = row.Progress is { } p ? (Math.Floor(p.Mastery * 10000) / 100).ToString("0.##") : "",
+            Width = 90, Text = row.Progress is { } p ? (RsDiff.Core.Library.Progress.Shown(p.Mastery) * 100).ToString("0.##") : "",
             PlaceholderText = "e.g. 99.89",
         };
         var flyout = new Flyout();

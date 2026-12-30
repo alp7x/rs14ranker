@@ -8,7 +8,7 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AssemblyName>RS14Ranker</AssemblyName>
     <RootNamespace>RsDiff.App</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Product>RS14Ranker</Product>
     <Authors>Alparslan Şakçi</Authors>
     <Copyright>Copyright (c) 2026 Alparslan Şakçi</Copyright>

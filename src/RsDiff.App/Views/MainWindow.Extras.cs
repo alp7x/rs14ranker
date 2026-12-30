@@ -282,11 +282,10 @@ public partial class MainWindow
         root.Children.Add(Text("LEVELS", 11, opacity: 0.7));
         foreach (var t in vm.Tracks)
         {
-            string next = t.Level < 100
-                ? $" · {Progress.ExpForLevel(t.Level + 1, t.Level100) - t.Exp:#,##0} EXP to Level {t.Level + 1}" : " · max level";
+            string next = $" · {Progress.ExpForLevel(t.Level + 1, t.Level100) - t.Exp:#,##0} EXP to Level {t.Level + 1}";
             var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
             line.Children.Add(new TextBlock { Text = t.Name, Width = 90, FontWeight = FontWeight.SemiBold, Foreground = PathBrush(t.Name) });
-            line.Children.Add(new TextBlock { Text = $"Level {t.Level}", Width = 70, FontWeight = FontWeight.Bold });
+            line.Children.Add(new TextBlock { Text = $"Level {t.Level}", Width = 80, FontWeight = FontWeight.Bold });
             line.Children.Add(Text($"{t.Exp:#,##0} EXP · {t.FullCombos:#,##0} full combos{next}", opacity: 0.85));
             root.Children.Add(line);
         }
@@ -318,7 +317,7 @@ public partial class MainWindow
             Cell(r, 3, Text($"{p.FullCombos:#,##0}"));
             Cell(r, 4, Text(p.Played > 0 ? $"{100.0 * p.FullCombos / p.Played:0.0}%" : "–"));
             Cell(r, 5, Text(p.Broken > 0 ? $"{p.Broken}" : "–", brush: p.Broken > 0 ? Brush.Parse("#F05050") : null));
-            Cell(r, 6, Text(p.Played > 0 ? $"{Math.Floor(p.AverageMastery * 10000) / 100:0.00}%" : "–"));
+            Cell(r, 6, Text(p.Played > 0 ? $"{Progress.Shown(p.AverageMastery) * 100:0.00}%" : "–"));
             Cell(r, 7, Text(p.FullCombos > 0 ? $"{p.AverageFcDifficulty:0.00}" : "–"));
             Cell(r, 8, Text(p.LibrarySeconds > 0
                 ? $"{100 * p.FcSeconds / p.LibrarySeconds:0.0}% ({Duration(p.FcSeconds)} of {Duration(p.LibrarySeconds)})" : "–"));
@@ -399,8 +398,8 @@ public partial class MainWindow
                 var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
                 line.Children.Add(new TextBlock { Text = $"+{c.ExpGained:#,##0}", Width = 64, FontWeight = FontWeight.SemiBold });
                 line.Children.Add(new TextBlock { Text = c.Path, Width = 56, Foreground = PathBrush(c.Path) });
-                string before = c.MasteryBefore > 0 ? $"{Math.Floor(c.MasteryBefore * 10000) / 100:0.00}% → " : "";
-                string after = c.NewFullCombo ? "full combo ✓" : $"{Math.Floor(c.MasteryAfter * 10000) / 100:0.00}%";
+                string before = c.MasteryBefore > 0 ? $"{Progress.Shown(c.MasteryBefore) * 100:0.00}% → " : "";
+                string after = c.NewFullCombo ? "full combo ✓" : $"{Progress.Shown(c.MasteryAfter) * 100:0.00}%";
                 line.Children.Add(new TextBlock { Text = c.Name, MaxWidth = 460, TextTrimming = TextTrimming.CharacterEllipsis });
                 line.Children.Add(Text(before + after + (c.Typed ? "  (manual)" : ""), opacity: 0.85,
                     brush: c.NewFullCombo ? Brush.Parse("#4CD964") : null));

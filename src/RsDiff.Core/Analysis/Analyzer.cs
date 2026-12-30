@@ -12,7 +12,7 @@ public sealed class Analyzer(Weights? weights = null)
 {
     /// <summary>Analyzer code version: bump when the analysis changes in a way the weights don't show, so cached
     /// library results are recomputed.</summary>
-    public const string Version = "0.34"; // 0.34: open tunings by name (Open E, Open G…), only spelled-out tunings are analysed again; 0.33: offsets that aren't whole semitones stay in the A reference (E Standard: A461), only those charts are analysed again; 0.32: 7/8-string tunings get octave numbers too (only those are analysed again, see LibraryStore.Load); 0.31: tuning names with ♭/♯, one-letter drops, octave numbers (R50); 0.30: entries get a content id (ChartId); 0.29: Notes no longer counts ignored slide/link notes (v0.36 made real full combos look like the 100% bug); 0.28: bass-on-guitar-path needs a guitar part a register higher (9-string guitars); 0.26: 5/6-string bass charted on Rhythm counts as Bass; 0.21: tuning names include the cent offset; 0.22: whole Hz
+    public const string Version = "0.35"; // 0.35: step-by-step glides (linked or unlinked) keep fingers on the strings in Fretting/Chords and cap fast unlinked glide picking at the tremolo rate; 0.34: open tunings by name (Open E, Open G…), only spelled-out tunings are analysed again; 0.33: offsets that aren't whole semitones stay in the A reference (E Standard: A461), only those charts are analysed again; 0.32: 7/8-string tunings get octave numbers too (only those are analysed again, see LibraryStore.Load); 0.31: tuning names with ♭/♯, one-letter drops, octave numbers (R50); 0.30: entries get a content id (ChartId); 0.29: Notes no longer counts ignored slide/link notes (v0.36 made real full combos look like the 100% bug); 0.28: bass-on-guitar-path needs a guitar part a register higher (9-string guitars); 0.26: 5/6-string bass charted on Rhythm counts as Bass; 0.21: tuning names include the cent offset; 0.22: whole Hz
 
     private readonly Weights W = weights ?? Weights.Default;
 
@@ -66,6 +66,7 @@ public sealed class Analyzer(Weights? weights = null)
         var lastOnString = new Dictionary<int, Note>();
         double lastFrettedTime = double.NegativeInfinity, lastRelease = double.NegativeInfinity;
         bool lastSlid = false;
+        bool prevWasInGlide = false;
         int shapeChain = 0; bool lastWasShapeMove = false; // R49: consecutive fast moves of one shape
         int beatIdx = 0;
         // Beat grid used for syncopation (official grids as is; a CDLC grid may be shifted to fit its notes, or skipped).
@@ -118,6 +119,46 @@ public sealed class Analyzer(Weights? weights = null)
             if (Trace != null)
                 detail = string.Join(" ", fretted.Select(f => $"{Strings.Name(f.String)}{f.Fret}f{f.Finger}")) + $" fhp={anchor?.Fret}";
 
+            // Slides that continue a slide (R39/R40; unlinked glides & fretting/picking handling in 0.35).
+            // Turning back (3 → 5 → 3) is harder than one slide: each one has to land again. Carrying on the
+            // same way by a fret or two (a glide up the neck charted as 10 → 11 → 12 …, linked or unlinked
+            // when the previous slide's target fret matches right at sustain end) is one long slide: the later
+            // steps cost little, the fingers stay on the strings, and moving the hand is the slide itself.
+            int reversedSlides = 0, glideSteps = 0, unlGlideSteps = 0;
+            bool allContFromPrevGlide = prevWasInGlide && ev.Notes.Count > 0;
+            foreach (var n in ev.Notes)
+            {
+                bool contOne = false;
+                if (lastOnString.TryGetValue(n.String, out var p) && (p.Tech & Tech.Slide) != 0 && n.Time - (p.Time + p.Sustain) < 0.1)
+                {
+                    bool lnk = (p.Tech & Tech.LinkNext) != 0;
+                    bool matchTarget = p.SlideTo == n.Fret && p.Fret != n.Fret;
+                    if ((lnk || matchTarget) && Math.Abs(n.Fret - p.Fret) <= 2) contOne = true;
+                    if ((n.Tech & Tech.Slide) != 0 && n.SlideTo >= 0)
+                    {
+                        int before = n.Fret - p.Fret, next = n.SlideTo - n.Fret;
+                        if (lnk)
+                        {
+                            if (Math.Sign(before) != Math.Sign(next)) reversedSlides++;
+                            else if (Math.Abs(before) <= 2 && Math.Abs(next) <= 2) glideSteps++;
+                        }
+                        else if (matchTarget && Math.Sign(before) == Math.Sign(next) && Math.Abs(before) <= 2 && Math.Abs(next) <= 2)
+                        {
+                            glideSteps++;
+                            unlGlideSteps++;
+                        }
+                    }
+                }
+                if (!contOne) allContFromPrevGlide = false;
+            }
+            int sliding = ev.Notes.Count(n => (n.Tech & Tech.Slide) != 0);
+            bool inGlide = sliding > 0 && glideSteps == sliding && sliding == ev.Notes.Count;
+            bool unlInGlide = inGlide && unlGlideSteps == sliding;
+            bool glideEnd = allContFromPrevGlide;
+            bool gliding = inGlide || glideEnd || ev.Notes.Any(n => lastOnString.TryGetValue(n.String, out var p) && (p.Tech & Tech.Slide) != 0 &&
+                                             (p.Tech & Tech.LinkNext) != 0 && Math.Abs(n.Fret - p.Fret) <= 2 &&
+                                             n.Time - (p.Time + p.Sustain) < 0.1);
+
             // --- Picking hand ---
             // Picked, strummed or tapped notes are picking-hand actions; hammer-ons/pull-offs and
             // linked continuations are not.
@@ -145,6 +186,17 @@ public sealed class Analyzer(Weights? weights = null)
                     goto pickedDone;
                 }
                 rollDir = 0;
+                // Unlinked fast glide (a continuous chromatic slide charted as rapid 1-fret steps without LinkNext):
+                // even when strummed while sliding, cap picking at the tremolo rate instead of separate fast attacks.
+                if ((unlInGlide || glideEnd) && W.TremoloPicksPerSecond > 0 && dt < 1.0 / W.TremoloPicksPerSecond)
+                {
+                    double tc = W.TremoloPickCost * G(1.0 / W.TremoloPicksPerSecond) * (strings.Count >= 2 ? W.StrumFactor : 1)
+                        * (dt * W.TremoloPicksPerSecond);
+                    Add(Skill.Picking, t, tc);
+                    lastAttack = t;
+                    lastAttackStrings = strings;
+                    goto pickedDone;
+                }
                 double crossing = lastAttackStrings.Count == 0 ? 0
                     : strings.Min(s => lastAttackStrings.Min(p => Math.Abs(s - p)));
                 // R68: skipping strings between two single picked notes (cross-picking, e.g. Amie) costs more than
@@ -194,25 +246,11 @@ public sealed class Analyzer(Weights? weights = null)
                 for (double tt = t + step; tt < t + Math.Min(trem.Sustain, 60); tt += step)
                     Add(Skill.Picking, tt, c);
             }
-            // Slides that continue a slide (R39/R40). Turning back (3 → 5 → 3) is harder than one slide: each one has to
-            // land again. Carrying on the same way by a fret or two (a glide up the neck charted as 10 → 11 → 12 …, often
-            // under tremolo) is one long slide: the later steps cost little, and moving the hand is the slide itself.
-            int reversedSlides = 0, glideSteps = 0;
-            foreach (var n in ev.Notes)
-            {
-                if ((n.Tech & Tech.Slide) == 0 || n.SlideTo < 0 || !lastOnString.TryGetValue(n.String, out var p)) continue;
-                if ((p.Tech & Tech.Slide) == 0 || (p.Tech & Tech.LinkNext) == 0 || n.Time - (p.Time + p.Sustain) >= 0.1) continue;
-                int before = n.Fret - p.Fret, next = n.SlideTo - n.Fret;
-                if (Math.Sign(before) != Math.Sign(next)) reversedSlides++;
-                else if (Math.Abs(before) <= 2 && Math.Abs(next) <= 2) glideSteps++;
-            }
-            bool gliding = ev.Notes.Any(n => lastOnString.TryGetValue(n.String, out var p) && (p.Tech & Tech.Slide) != 0 &&
-                                             (p.Tech & Tech.LinkNext) != 0 && Math.Abs(n.Fret - p.Fret) <= 2 &&
-                                             n.Time - (p.Time + p.Sustain) < 0.1);
             // R76: bends held from the previous note on the same fret (re-picked, not bent again).
             var heldBends = W.HeldBend < 0 ? null : ev.Notes.Where(n => n.Bend > 0 && n.PreBend && lastOnString.TryGetValue(n.String, out var p)
                 && p.Fret == n.Fret && p.Bend > 0 && p.EndsBent && n.Time - (p.Time + p.Sustain) < W.HeldBendGap).ToHashSet();
             foreach (var n in ev.Notes) lastOnString[n.String] = n;
+            prevWasInGlide = inGlide;
 
             // --- Techniques ---
             double tech = 0;
@@ -237,7 +275,6 @@ public sealed class Analyzer(Weights? weights = null)
                     if (pitch < 0) tech += W.LowPitchDetection * Math.Min(1, -pitch / 6.0);
                 }
             }
-            int sliding = ev.Notes.Count(n => (n.Tech & Tech.Slide) != 0);
             if (sliding > 0)
             {
                 double slide = slideCost + (sliding - 1) * W.SlideExtraString;
@@ -269,25 +306,33 @@ public sealed class Analyzer(Weights? weights = null)
                 // Same shape family moved along the neck or across strings (e.g. power chords, 2- or 3-string,
                 // Red- or Yellow-root): the fingers keep their shape, only the hand moves.
                 bool slidShape = SameShapeFamily(fretted, lastFretted);
+                bool glideFret = inGlide || glideEnd; // mid-glide (or its immediate landing): fingers stay on the strings
                 bool handMoved = lastFhp >= 0 && fhp != lastFhp && !slidShape;
                 // R49: one move of a held shape (8x E5 -> 8x B5) is easy; moving it again and again on every
                 // step (E5 D5 A5 G5 at eighths) is not. From the second consecutive fast move on, the
-                // held-shape discounts fade out.
-                shapeChain = slidShape && lastWasShapeMove && dtF <= W.ShapeChainMaxGap ? shapeChain + 1 : 0;
-                lastWasShapeMove = slidShape;
+                // held-shape discounts fade out. Gliding continuously along the strings is not a hopped chord chain.
+                if (glideFret) { shapeChain = 0; lastWasShapeMove = false; }
+                else
+                {
+                    shapeChain = slidShape && lastWasShapeMove && dtF <= W.ShapeChainMaxGap ? shapeChain + 1 : 0;
+                    lastWasShapeMove = slidShape;
+                }
                 double chainLift = W.ShapeChainShare * Math.Min(1, shapeChain / W.ShapeChainFull);
                 double keptFactor = W.ShapeKeptFactor + (1 - W.ShapeKeptFactor) * chainLift;
                 double shapeShiftFactor = W.ShapeShiftFactor + (1 - W.ShapeShiftFactor) * chainLift;
                 if (handMoved) hand.Clear(); // the hand moved: fingers re-placed
                 double placements = 0;
-                foreach (var (finger, pos) in newHand)
+                if (!glideFret)
                 {
-                    double fc = W.FingerPlacementCost[Math.Clamp(finger, 0, 4)] * PositionFactor(pos.F, scale, fhp, fhpWidth);
-                    if (slidShape) placements += fc * keptFactor;
-                    else if (!hand.TryGetValue(finger, out var old) || old != pos) placements += fc;
+                    foreach (var (finger, pos) in newHand)
+                    {
+                        double fc = W.FingerPlacementCost[Math.Clamp(finger, 0, 4)] * PositionFactor(pos.F, scale, fhp, fhpWidth);
+                        if (slidShape) placements += fc * keptFactor;
+                        else if (!hand.TryGetValue(finger, out var old) || old != pos) placements += fc;
+                    }
+                    // Placing the fingers is part of a hand shift, which Shifting already counts.
+                    Add(Skill.Fretting, t, placements * g * (handMoved ? W.ShiftPlacementFactor : 1));
                 }
-                // Placing the fingers is part of a hand shift, which Shifting already counts.
-                Add(Skill.Fretting, t, placements * g * (handMoved ? W.ShiftPlacementFactor : 1));
 
                 // Update the held fingers: a note on a string lifts fingers above it on that string, and a
                 // finger can only be in one place.
@@ -311,14 +356,14 @@ public sealed class Analyzer(Weights? weights = null)
                                        fretted.Average(f => PositionFactor(f.Fret, scale, fhp, fhpWidth)), W.ChordCostExponent);
                     double changed = newHand.Count == 0 ? 0 : Math.Min(1, placements / newHand.Count);
                     double factor = W.ChordRepeatFactor + (1 - W.ChordRepeatFactor) * changed;
-                    if (shapeKey == lastChordKey)
+                    if (shapeKey == lastChordKey || glideFret)
                     {
                         // Holding the same shape: the effort depends on how long it's held, not on how many
                         // times it's re-strummed (ChordRepeatFactor = cost per 0.25 s of holding).
                         factor = Math.Min(factor, W.ChordRepeatFactor * Math.Min(dtF, 1.0) / 0.25);
                     }
                     if (changed >= 0.5 && shapeKey != lastChordKey) shapeCosts.Add(shapeCost);
-                    if (shapeKey != lastChordKey)
+                    if (shapeKey != lastChordKey && !glideFret)
                     {
                         hurdleCosts.Add((ChordShapeCost(fretted, X) + MuteRisk(ev.Notes, fretted)) * fretted.Average(f => PositionFactor(f.Fret, scale, fhp, fhpWidth)));
                         hurdleHard.Add(HardShapeCost(ev.Notes, fretted, X) * fretted.Average(f => PositionFactor(f.Fret, scale, fhp, fhpWidth)));
@@ -333,7 +378,7 @@ public sealed class Analyzer(Weights? weights = null)
                     if (shapeIndex >= 0) handledShapes.Add(shapeIndex);
                     lastChordKey = shapeKey;
                 }
-                else
+                else if (!glideFret)
                 {
                     Add(Skill.Fretting, t, stretch * (0.5 + 0.5 * g));
                 }

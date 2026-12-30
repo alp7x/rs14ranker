@@ -12,8 +12,14 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // One window at a time (R81): two would overwrite each other's tags and masteries. A second start brings the
+        // open window to the front, hands it the files it was given, and ends. A restart for a restore first waits for the
+        // old run to end (in FinishRestore).
+        bool restoring = args.Contains(RsDiff.Core.Library.Backups.RestoreArgument);
+        if (!restoring && !SingleInstance.TryStart(args)) return;
         // A backup being restored goes in place before anything is loaded; then today's automatic backup (R50).
         StartupNote = RsDiff.Core.Library.Backups.FinishRestore(args);
+        if (restoring && !SingleInstance.TryStart([])) return;
         _ = Task.Run(() => RsDiff.Core.Library.Backups.AutoBackup(AppVersion));
         try { BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
         catch (Exception e)

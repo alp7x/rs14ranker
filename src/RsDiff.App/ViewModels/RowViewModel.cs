@@ -33,7 +33,7 @@ public sealed partial class RowViewModel(LibraryEntry entry) : ObservableObject
     private LibraryEntry E => Entry;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Mastery), nameof(FcText), nameof(Exp), nameof(PlayedText), nameof(MasteryText), nameof(MasteryCaption),
+    [NotifyPropertyChangedFor(nameof(Mastery), nameof(FcText), nameof(Exp), nameof(PlayedText), nameof(PlayedTip), nameof(HasLastPlayed), nameof(LastPlayedDate), nameof(LastPlayedTip), nameof(MasteryText), nameof(MasteryCaption),
         nameof(MasteryBrush), nameof(MasteryTip), nameof(ExpText), nameof(ExpCaption),
         nameof(FcSymbol), nameof(FcTip), nameof(FcBrush), nameof(LastPlayed), nameof(FcIcon), nameof(IsBroken), nameof(MasteryCell), nameof(MasteryCellBrush), nameof(IsEdited), nameof(ExpLeft), nameof(MasterySort))]
     private ArrangementProgress? _progress;
@@ -128,6 +128,9 @@ public sealed partial class RowViewModel(LibraryEntry entry) : ObservableObject
     public string YearText => E.Year > 0 ? E.Year.ToString() : "";
     /// <summary>Play count like Rocksmith's results screen: "♫ 004" (000 when never played).</summary>
     public string PlayedText => $"{Progress?.Played ?? 0:000}";
+    public string PlayedTip => LastPlayed is { } lp
+        ? $"Times played (from your profile)\nLast played: {lp:yyyy-MM-dd HH:mm}"
+        : "Times played (from your profile)";
     /// <summary>When the arrangement was last played (profile DateLAS); empty when never played or unreadable.</summary>
     public DateTime? LastPlayed => _lastPlayed;
     // Read once per change, not at every look (sorting by Last played compared dates by parsing the text each time).
@@ -205,7 +208,7 @@ public sealed partial class RowViewModel(LibraryEntry entry) : ObservableObject
     public string FileName => E.FileName;
     public string FullPath => E.File;
     /// <summary>Floored to 0.01% like the game (99.996% is not 100.00%).</summary>
-    public double? Mastery => Progress is { } p ? Math.Floor(p.Mastery * 10000) / 10000 : null;
+    public double? Mastery => Progress is { } p ? RsDiff.Core.Library.Progress.Shown(p.Mastery) : null;
     /// <summary>What the Mastery column sorts by (R66): full combos first, then the "100% bug" charts (they show 100%
     /// too, but are worth nothing), then 99.99 % and down.</summary>
     public double? MasterySort => Progress is { } p ? p.FullCombo ? 1 : IsBroken ? 0.99995 : Mastery : null;
@@ -214,23 +217,39 @@ public sealed partial class RowViewModel(LibraryEntry entry) : ObservableObject
 
     // --- Detail panel ---
     public string Heading => $"{Artist} – {Title}";
-    public string SubHeading =>
-        $"{Notes} notes" + (E.Ignored > 0 ? $" ({E.Ignored} ignored)" : "") +
-        (Type.Length > 0 ? $" · {Type}" : "") + (Version.Length > 0 ? $" v{Version}" : "") + (Author.Length > 0 ? $" by {Author}" : "") +
-        (E.Deleted ? " · file deleted" : E.Disabled ? " · file disabled" : "");
+    public string NotesChip => $"{Notes:#,##0} notes" + (E.Ignored > 0 ? $" ({E.Ignored:#,##0} ignored)" : "");
+    public string? NotesChipTip => E.Ignored > 0
+        ? $"{E.Ignored:#,##0} notes are marked Ignore in Rocksmith and don't count toward mastery."
+        : null;
+    public string SourceChip
+    {
+        get
+        {
+            string head = Type + (Version.Length > 0 ? (Type.Length > 0 ? " " : "") + "v" + Version : "");
+            return Author.Length > 0 ? (head.Length > 0 ? $"{head} · {Author}" : Author) : head;
+        }
+    }
+    public bool HasSourceChip => SourceChip.Length > 0;
+    public bool HasLastPlayed => LastPlayed.HasValue;
+    public string LastPlayedDate => LastPlayed is { } lp ? $"{lp:yyyy-MM-dd}" : "";
+    public string? LastPlayedTip => LastPlayed is { } lp ? $"Last played: {lp:yyyy-MM-dd HH:mm}" : null;
+    public string FileStatusChip => E.Replaced ? "Replaced by an update" : E.Deleted ? "File deleted" : E.Disabled ? "File disabled" : "";
+    public bool HasFileStatusChip => FileStatusChip.Length > 0;
+    public bool IsFileDanger => E.Replaced || E.Deleted;
+    public bool IsFileWarn => !IsFileDanger && E.Disabled;
     public string DifficultyText => Difficulty.ToString("0.00");
     public string FcExpText => FcExp.ToString("#,##0");
     public string RsDifficultyText => RsDifficulty is { } d ? $"Rocksmith's own rating: {d:0.000}" : "";
     // Results-screen blocks: mastery | difficulty | EXP
     /// <summary>Always two decimals ("99.00%", "0.00%"; the PC's decimal separator), except a clean "100%" (R34).</summary>
     public string MasteryText => Progress is not { } p ? 0.0.ToString("0.00") + "%" :
-        p.FullCombo || p.Broken ? "100%" : (Math.Floor(p.Mastery * 10000) / 100).ToString("0.00") + "%";
+        p.FullCombo || p.Broken ? "100%" : (RsDiff.Core.Library.Progress.Shown(p.Mastery) * 100).ToString("0.00") + "%";
     public string MasteryCaption => Progress is not { } p || p.Played == 0 && p.Mastery == 0 ? "not played" :
         p.Edited ? "manual entry" : p.Broken ? "100% bug" : p.Carried ? "from an identical version" : $"best streak {p.Streak}";
     public Avalonia.Media.IBrush MasteryBrush => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(
         Progress?.FullCombo == true ? "#4CD964" : Progress?.Broken == true ? "#F05050" : "#E8EEF8"));
     public string? MasteryTip => Progress is { Edited: true } ep
-        ? $"Entered manually (the game reports {(ep.GameMastery is { } g ? (Math.Floor(g * 10000) / 100).ToString("0.##") + "%" : "no score")}). Click ✎ to change or clear it."
+        ? $"Entered manually (the game reports {(ep.GameMastery is { } g ? (RsDiff.Core.Library.Progress.Shown(g) * 100).ToString("0.##") + "%" : "no score")}). Click ✎ to change or clear it."
         : Progress?.Broken == true
         ? $"Rocksmith shows 100%, but your best streak is {Progress.Streak} of {Notes} notes. This old CDLC has the 100% bug and earns no EXP."
         : Progress is { Carried: true } cp
@@ -239,7 +258,7 @@ public sealed partial class RowViewModel(LibraryEntry entry) : ObservableObject
     public string ExpText => (Progress?.Exp ?? 0).ToString("#,##0");
     public string ExpCaption => $"FC EXP {FcExp:#,##0}";
     public string RsCaption => RsDifficulty is { } d ? $"RS {d:0.000}" : "";
-    public string DetailsText => DetailsError ?? (Details is null ? (E.Deleted ? "The file was deleted, so only its saved stats remain." : "Loading details…") : "");
+    public string DetailsText => DetailsError ?? (Details is null ? (E.Replaced ? "The file was updated and this older chart is no longer in it, so only its saved stats remain." : E.Deleted ? "The file was deleted, so only its saved stats remain." : "Loading details…") : "");
 
     public IReadOnlyList<SkillBar> Skills
     {
@@ -287,7 +306,8 @@ public sealed partial class RowViewModel(LibraryEntry entry) : ObservableObject
         }
         if (Difficulty < f.MinDifficulty || Difficulty > f.MaxDifficulty) return false;
         if (FcExp < f.MinExp - 0.5 || FcExp > f.MaxExp + 0.5) return false;
-        double m = Progress?.Mastery ?? 0;
+        // As shown in the table (99.994 % is 99.99 %); a full combo counts as 100 % even when the game stored a bit less (R81).
+        double m = Progress?.FullCombo == true ? 1 : Mastery ?? 0;
         if (m < f.MinMastery - 1e-9 || m > f.MaxMastery + 1e-9) return false;
         foreach (var word in searchWords)
             if (!HasText(word)) return false;

@@ -48,7 +48,14 @@ public sealed class LibraryEntry
     public double Chords { get; set; }
     public double Technique { get; set; }
 
-    [JsonIgnore] public bool Deleted { get; set; } // file no longer on disk (set when the library is loaded)
+    /// <summary>The chart is gone although its file is there: the file was overwritten with an update that has other
+    /// charts (R81). Kept like a deleted chart, for its EXP.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Replaced { get; set; }
+
+    [JsonIgnore] public bool Deleted { get; set; } // file no longer on disk, or Replaced (set when the library is loaded)
+    /// <summary>1 for the first arrangement with this path in its file, 2 for the second … (two "Alt. Lead" in one CDLC are
+    /// two charts, R81). Set by <see cref="NumberPaths"/>.</summary>
+    [JsonIgnore] public int PathNumber { get; set; } = 1;
     [JsonIgnore] public bool Disabled => File.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase);
     [JsonIgnore] public string FileName => System.IO.Path.GetFileName(File);
     /// <summary>Where the chart comes from: Disc (songs.psarc), RS1 (the Rocksmith 1 import packs), DLC (official) or CDLC.</summary>
@@ -60,6 +67,17 @@ public sealed class LibraryEntry
     {
         string prefix = path.StartsWith("Bonus ") ? "Bonus " : path.StartsWith("Alt. ") ? "Alt. " : "";
         return prefix + newKind;
+    }
+
+    /// <summary>Numbers the arrangements that share a path within one file, in the file's order. Charts read from
+    /// an earlier state of the file (Replaced) are numbered on their own.</summary>
+    public static void NumberPaths(IEnumerable<LibraryEntry> entries)
+    {
+        foreach (var g in entries.Distinct().GroupBy(e => (File: e.File.ToUpperInvariant(), e.FileTicks, e.FileSize, e.Path)))
+        {
+            int n = 0;
+            foreach (var e in g.OrderBy(e => e.Index)) e.PathNumber = ++n;
+        }
     }
 
     public static string SourceOf(string file, bool? official)
@@ -147,6 +165,9 @@ public sealed class LibraryStore
         }
     }
 
+    /// <summary>Set when the saved library couldn't be read (R81): for the app to tell the player.</summary>
+    [JsonIgnore] public string? LoadProblem { get; private set; }
+
     // NaN/Infinity (a damaged song file) are written as text instead of making every save fail (R66).
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -166,7 +187,7 @@ public sealed class LibraryStore
         {
             if (System.IO.File.Exists(path))
             {
-                var store = JsonSerializer.Deserialize<LibraryStore>(System.IO.File.ReadAllText(path), Options) ?? new();
+                var store = JsonSerializer.Deserialize<LibraryStore>(ReadShared(path), Options) ?? new();
                 // A damaged file with "null" lists: keep what is there instead of losing the folders and carried scores.
                 store.Roots ??= [];
                 store.Entries ??= [];
@@ -201,8 +222,31 @@ public sealed class LibraryStore
                 return store;
             }
         }
-        catch (Exception) { /* unreadable cache: start fresh (the files are re-analysed) */ }
+        catch (Exception e)
+        {
+            // Start fresh (the files are analysed again), but keep the unreadable file and say so (R81): it also holds
+            // the folders and the deleted charts that still carry EXP.
+            string aside = path + $".unreadable-{DateTime.Now:yyyyMMdd-HHmmss}";
+            try { System.IO.File.Copy(path, aside, overwrite: true); } catch (Exception) { aside = "(couldn't be copied)"; }
+            return new() { LoadProblem = $"Couldn't read your saved library ({e.Message}). The file was kept as {aside}. " +
+                "To get your folders and deleted charts back, restore an earlier backup in Settings." };
+        }
         return new();
+    }
+
+    /// <summary>Reads the file even while another program has it open; a short lock is waited out.</summary>
+    private static string ReadShared(string path)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var r = new StreamReader(f);
+                return r.ReadToEnd();
+            }
+            catch (IOException) when (attempt < 5) { Thread.Sleep(100 * attempt); }
+        }
     }
 
     public void Save(string? path = null)

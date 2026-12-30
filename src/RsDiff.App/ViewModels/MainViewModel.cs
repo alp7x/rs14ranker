@@ -446,9 +446,14 @@ public partial class MainViewModel : ObservableObject
         _store = await Task.Run(() =>
         {
             var store = LibraryStore.Load();
-            foreach (var e in store.Entries) e.Deleted = !File.Exists(e.File);
+            foreach (var e in store.Entries) e.Deleted = e.Replaced || !File.Exists(e.File);
             return store;
         });
+        if (_store.LoadProblem is { } libraryProblem)
+        {
+            AddErrors([libraryProblem]);
+            ShowError("Couldn't read your saved library (see below).");
+        }
         SetRows(_store.Entries);
 
         foreach (var p in await Task.Run(RocksmithProfile.Find)) Profiles.Add(p);
@@ -464,7 +469,19 @@ public partial class MainViewModel : ObservableObject
         if (_store.Roots.Count > 0) await ScanAsync(_store.Roots.ToList(), addRoots: false);
         else Status = _all.Count > 0 ? StatusSummary() : Status;
         // Files dropped on the exe: added once the saved library is there (adding them first raced with loading it).
-        if (StartupPaths.Count > 0) await AddPathsAsync(StartupPaths);
+        _started = true;
+        if (StartupPaths.Count > 0) await AddPathsAsync(StartupPaths.ToList());
+    }
+
+    private bool _started;
+
+    /// <summary>Files or folders given to a second start of the app (R81: it hands them to this window).</summary>
+    public Task OpenPathsAsync(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0) return Task.CompletedTask;
+        if (_started) return AddPathsAsync(paths);
+        StartupPaths.AddRange(paths);   // still starting: added at the end of it
+        return Task.CompletedTask;
     }
 
     /// <summary>Files or folders given on the command line (dropped on the exe); added at the end of start-up.</summary>
@@ -577,7 +594,19 @@ public partial class MainViewModel : ObservableObject
     /// carried here (Aliases), and that version's own entry already left the library.</summary>
     private bool KeepDeleted(LibraryEntry e) =>
         !_profileRead || _stats.ContainsKey(e.PersistentId) || _user.Mastery.ContainsKey(UserData.Key(e))
-        || e.ContentId.Length > 0 && _store.Aliases.TryGetValue(e.ContentId, out var ids) && ids.Any(_stats.ContainsKey);
+        || e.ContentId.Length > 0 && _store.Aliases.TryGetValue(e.ContentId, out var ids) && ids.Any(_stats.ContainsKey)
+        || ScoredElsewhere(e);
+
+    /// <summary>R81: whether the chart may have a score in a profile that isn't the chosen one. Without a profile (Steam
+    /// not found this time) nothing is known, so every deleted chart stays if there ever was one; with another profile
+    /// chosen, that of each other profile's history. Those charts used to leave the library for good.</summary>
+    private bool ScoredElsewhere(LibraryEntry e)
+    {
+        if (SelectedProfile is not { } p) return History.Profiles.Count > 0;
+        string mine = HistoryId(p.File), key = ChartKey(e);
+        return History.Profiles.Any(h => !h.Key.Equals(mine, StringComparison.OrdinalIgnoreCase)
+            && h.Value.Last.TryGetValue(key, out var last) && last.Mastery > 0);
+    }
 
     /// <summary>Mastery / full combo / EXP for every row, and the levels. EXP counts each arrangement once
     /// (several files can hold the same chart, e.g. an old disabled version).</summary>
@@ -613,7 +642,7 @@ public partial class MainViewModel : ObservableObject
             int fcs = rows.Count(r => r.Progress!.FullCombo);
             double level100 = Core.Library.Progress.Level100(name);
             var (level, toNext) = Core.Library.Progress.Level(exp, level100);
-            string next = level < 100 ? $" · {Core.Library.Progress.ExpForLevel(level + 1, level100) - exp:#,##0} EXP to Level {level + 1}" : "";
+            string next = $" · {Core.Library.Progress.ExpForLevel(level + 1, level100) - exp:#,##0} EXP to Level {level + 1}";
             return new TrackLevel(name, level, toNext * 100, $"{exp:#,##0} EXP · {fcs} FC{next}", exp, fcs, level100);
         }
 
@@ -886,6 +915,15 @@ public partial class MainViewModel : ObservableObject
         return true;
     }
 
+    /// <summary>Reads a pasted tick: ✓, 1, x, yes, TRUE; 0, no, FALSE or nothing = unticked. Excel in Turkish writes
+    /// DOĞRU / YANLIŞ (R81). False for anything else.</summary>
+    public static bool TryParseTick(string? text, out bool ticked)
+    {
+        string t = (text ?? "").Trim().ToLowerInvariant();
+        ticked = t is "✓" or "1" or "x" or "yes" or "true" or "doğru" or "evet";
+        return ticked || t is "" or "0" or "no" or "false" or "–" or "-" or "yanlış" or "yanliş" or "hayır" or "hayir";
+    }
+
     private static string Describe(RowViewModel r) => $"{r.Title} ({r.Path})";
 
     /// <summary>Sets (or with null clears) the player's own mastery for a chart, then recomputes EXP and levels.</summary>
@@ -921,7 +959,7 @@ public partial class MainViewModel : ObservableObject
     private static string ChartKey(LibraryEntry e)
     {
         return e.Official == true || e.Source != "CDLC" ? "id:" + (e.PersistentId.Length > 0 ? e.PersistentId : UserData.Key(e))
-            : $"cdlc:{Norm(e.Artist)}|{Norm(e.Title)}|{e.Path}|{Norm(e.Author)}";
+            : $"cdlc:{Norm(e.Artist)}|{Norm(e.Title)}|{e.Path}|{Norm(e.Author)}" + (e.PathNumber > 1 ? $"#{e.PathNumber}" : "");   // R81: a second "Alt. Lead" is its own chart
     }
 
     private static Version VersionOf(LibraryEntry e) =>
@@ -1019,6 +1057,7 @@ public partial class MainViewModel : ObservableObject
         // Only a row the player picked: an automatic first-row selection isn't kept (R52).
         var pickedEntry = _picked?.Entry;
         _detailed.Clear();
+        LibraryEntry.NumberPaths(_store.Entries);
         _all.Clear();
         _all.AddRange(entries.OrderBy(e => e.Artist, StringComparer.OrdinalIgnoreCase)
             .ThenBy(e => e.Title, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.AltOrBonus)
@@ -1039,6 +1078,8 @@ public partial class MainViewModel : ObservableObject
 
     public void Clear()
     {
+        // A running scan would put the charts back when it ends, without their folders (R81).
+        if (IsBusy) { ShowError("Still loading your library. Wait until it finishes to clear it."); return; }
         // Charts that were deleted from disk but have progress are kept, so their EXP isn't lost.
         _store.Entries = _store.Entries.Where(e => e.Deleted && KeepDeleted(e)).ToList();
         _store.Roots.Clear();
@@ -1135,7 +1176,7 @@ public partial class MainViewModel : ObservableObject
         var (found, scanErrors) = await Task.Run(() => FindFiles(paths));
         AddErrors(scanErrors);
 
-        var byFile = _store.Entries.GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase)
+        var byFile = _store.Entries.Where(e => !e.Replaced).GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         var toAnalyze = found.Where(f =>
         {
@@ -1161,8 +1202,15 @@ public partial class MainViewModel : ObservableObject
         var kept = new List<LibraryEntry>();
         var gone = new List<LibraryEntry>();   // deleted without progress: leave the library (after handing on tags etc.)
         var replaced = new List<LibraryEntry>();   // old results of files that were read again
+        LibraryEntry.NumberPaths(_store.Entries);
         foreach (var e in _store.Entries)
         {
+            if (e.Replaced)
+            {
+                e.Deleted = true;   // whatever the file holds now, this chart isn't in it
+                (KeepDeleted(e) ? kept : gone).Add(e);
+                continue;
+            }
             if (analysed.Contains(e.File))
             {
                 // A file that couldn't be read this time (locked for a moment, damaged by an update…) keeps its old
@@ -1187,12 +1235,21 @@ public partial class MainViewModel : ObservableObject
         // its PersistentID are remembered below and shown on that file.
         // A file overwritten with an update under the same name: its old charts (other PersistentIDs) are gone now, and
         // what the player saved on them has to move to the new ones like for a deleted file (tags, own columns, path).
+        LibraryEntry.NumberPaths(fresh);
         var freshKeys = fresh.Select(UserData.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var vanished = replaced.Where(e => !freshKeys.Contains(UserData.Key(e))).ToList();
-        foreach (var e in vanished) e.Deleted = true;
-        var known = kept.Concat(gone).Concat(vanished).ToList();
+        foreach (var e in vanished)
+        {
+            e.Deleted = e.Replaced = true;
+            // R81: like a deleted file, a replaced chart with progress stays for its EXP (it was dropped).
+            (KeepDeleted(e) ? kept : gone).Add(e);
+        }
+        var known = kept.Concat(gone).ToList();
         _store.Remember(known);
-        CarryUserData(fresh, known);
+        // Only charts new to the library take over what an older version has: one that was just read again keeps what
+        // the player did with it, also when he cleared its tags (R81: they came back).
+        var before = replaced.Select(UserData.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        CarryUserData(fresh.Where(e => !before.Contains(UserData.Key(e))).ToList(), known);
         // ...and what the player saved on a deleted file moves to its identical twin before the entry goes.
         var goneContent = known.Where(e => e.Deleted && e.ContentId.Length > 0).Select(e => e.ContentId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         CarryUserData(kept.Where(e => !e.Deleted && goneContent.Contains(e.ContentId)).ToList(), known);

@@ -80,7 +80,7 @@ public static class ResultExporter
         new("Notes", x => x.E.Notes), new("Ignored", x => x.E.Ignored), new("Length", x => Duration(x.E.Length), TimeFormat),
         new("Year", x => x.E.Year == 0 ? null : x.E.Year), new("Album", x => x.E.Album.Length > 0 ? x.E.Album : null, Left: true, MaxWidth: 30),
         new("Difficulty", x => Math.Round(x.E.Difficulty, 2), "0.00"), new("FC EXP", x => Math.Round(x.E.FcExp), "#,##0"),
-        new("Mastery", x => x.P is { } p ? Math.Floor(p.Mastery * 10000) / 10000 : null, "0.00%"),
+        new("Mastery", x => x.P is { } p ? Library.Progress.Shown(p.Mastery) : null, "0.00%"),
         new("FC", x => x.P is { FullCombo: true } ? "Yes" : x.P is { Broken: true } ? "100% bug" : null),
         new("EXP", x => x.P is { Exp: > 0 } q ? Math.Round(q.Exp) : null, "#,##0"),
         new("To gain", x => x.E.FcExp - (x.P?.Exp ?? 0) is >= 0.5 and var left ? Math.Round(left) : null, "#,##0"),
@@ -356,7 +356,7 @@ public static class ResultExporter
         int r = 4;
         foreach (var t in p.Tracks)
         {
-            double share = t.Level >= 100 ? 1 : 1 - t.ExpToNext / Math.Max(1, ExpBetween(t));
+            double share = 1 - t.ExpToNext / Math.Max(1, ExpBetween(t));
             TrackCell(r, t.Track);
             ws.Cell(r, 2).Value = t.Level;
             ws.Cell(r, 2).Style.Font.FontSize = 16;
@@ -365,7 +365,7 @@ public static class ResultExporter
             ws.Cell(r, 4).Value = Math.Clamp(share, 0, 1);
             Bar(r, 3, $"D{r}", t.Track);
             ws.Cell(r, 5).Value = Math.Round(t.Exp);
-            ws.Cell(r, 6).Value = t.Level >= 100 ? Blank.Value : Math.Round(t.ExpToNext);
+            ws.Cell(r, 6).Value = Math.Round(t.ExpToNext);
             ws.Cell(r, 7).Value = t.FullCombos;
             ws.Cell(r, 8).Value = Math.Round(t.Level100);
             ws.Cell(r, 10).FormulaA1 = $"IF(H{r}>0,E{r}/H{r},0)";

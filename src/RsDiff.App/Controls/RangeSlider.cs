@@ -138,6 +138,15 @@ public sealed class RangeSlider : Control
         InvalidateVisual();
     }
 
+    /// <summary>The drag ends too when the pointer is taken away (Alt+Tab, a window opening): the thumb used to go on
+    /// following the mouse (R81).</summary>
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        _drag = -1;
+        InvalidateVisual();
+    }
+
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
